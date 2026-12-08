@@ -128,6 +128,7 @@ namespace Enhanced_Handbook
                 postfix: new HarmonyMethod(typeof(HandbookCategoryPatches), nameof(HandbookCategoryPatches.RenderFlatListPostfix)));
 
             VanillaHandbookFixes.Apply(harmony, api);
+            HandbookPerformancePatches.Apply(harmony, api);
 
             api.Event.LeaveWorld += OnLeaveWorld;
             api.Event.LevelFinalize += OnLevelFinalize;
@@ -166,6 +167,7 @@ namespace Enhanced_Handbook
             }
 
             HandbookCategoryManager.Clear();
+            HandbookPerformancePatches.Reset();
             harmony?.UnpatchAll(HarmonyId);
             harmony = null;
             capi = null;
@@ -175,6 +177,7 @@ namespace Enhanced_Handbook
         private void OnLeaveWorld()
         {
             HandbookCategoryManager.Clear();
+            HandbookPerformancePatches.ClearCaches();
             setupDialog = null;
         }
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -91,6 +92,12 @@ namespace Enhanced_Handbook
         private static readonly List<string> orderedCategories = new();
         private static readonly Dictionary<string, double[]> tabBackgroundByCategory = new();
         private static readonly Dictionary<GuiHandbookPage, string> englishNormalizedTitleByPage = new();
+
+        // Per-page search data (normalized titles, searchable text and word set). Building this
+        // is the expensive part of matching a page, and it used to be rebuilt for every page on
+        // every keystroke. Pages are categorized on the page-loading thread, so this is concurrent.
+        // Idea adapted from BetterHandbook's handbook search cache (garward, MIT License).
+        private static readonly ConcurrentDictionary<GuiHandbookPage, PageSearchData> pageSearchDataCache = new();
         private static readonly Dictionary<GuiHandbookPage, RowHighlight> rowHighlights = new();
         private static readonly List<GroupHandbookPage> activeGroupPages = new();
         private static readonly Dictionary<GuiHandbookPage, List<GroupHandbookPage>> groupsByMemberPage = new();
@@ -138,6 +145,10 @@ namespace Enhanced_Handbook
         private static bool showBlocksAndItemsTab = true;
         private static bool showGuidesTab = true;
         private static bool enableDragAndDrop = true;
+        private static bool enableFastReopen = true;
+        private static bool enableSlideshowScroll = true;
+        private static bool enableCreatedByRecipeIndex = true;
+        private static int overviewLayoutVersion;
         private static bool enableGroupCreationHotkeys = false;
         private static bool createVariantCategories = false;
         private static bool createEverythingGrouped = false;
@@ -211,6 +222,18 @@ namespace Enhanced_Handbook
         internal static bool ShouldShowOriginalSearchToggle => showOriginalSearchToggle;
 
         internal static bool DragAndDropEnabled => enableDragAndDrop;
+
+        internal static bool FastReopenEnabled => enableFastReopen;
+
+        internal static bool SlideshowScrollEnabled => enableSlideshowScroll;
+
+        internal static bool CreatedByRecipeIndexEnabled => enableCreatedByRecipeIndex;
+
+        /// <summary>Changes whenever categories or tab layout may have changed.</summary>
+        internal static int OverviewLayoutVersion => overviewLayoutVersion;
+
+        /// <summary>True when the next genTabs call will rebuild categories (and so the tabs).</summary>
+        internal static bool CategoriesNeedRebuild => categoriesDirty || !categoriesInitialized;
 
         internal static bool GroupCreationHotkeysEnabled => enableGroupCreationHotkeys;
 
@@ -982,8 +1005,10 @@ namespace Enhanced_Handbook
         internal static void ReloadConfiguration()
         {
             categoriesDirty = true;
+            overviewLayoutVersion++;
             categoriesInitialized = false;
             englishNormalizedTitleByPage.Clear();
+            pageSearchDataCache.Clear();
             ResetStoneVariantCache();
             ResetCeramicVariantCache();
 
@@ -1046,6 +1071,9 @@ namespace Enhanced_Handbook
             showGuidesTab = !(config?.DisableGuidesTab ?? false);
             showOriginalSearchToggle = !(config?.DisableOriginalSearchButton ?? false);
             enableDragAndDrop = !(config?.DisableDragAndDrop ?? false);
+            enableFastReopen = !(config?.DisableFastReopen ?? false);
+            enableSlideshowScroll = !(config?.DisableSlideshowScroll ?? false);
+            enableCreatedByRecipeIndex = !(config?.DisableCreatedByRecipeIndex ?? false);
             enableGroupCreationHotkeys = config?.EnableGroupCreationHotkeys ?? false;
             createVariantCategories = config?.CreateVariantCategories ?? false;
             createEverythingGrouped = config?.CreateEverythingGrouped ?? false;
@@ -1196,12 +1224,14 @@ namespace Enhanced_Handbook
 
         internal static void Clear()
         {
+            overviewLayoutVersion++;
             pagesByCategory.Clear();
             displayNameByCategory.Clear();
             translationKeyByCategory.Clear();
             orderedCategories.Clear();
             tabBackgroundByCategory.Clear();
             englishNormalizedTitleByPage.Clear();
+            pageSearchDataCache.Clear();
 
             gridRecipePageCodes.Clear();
             vanillaSearchExtrasByPageCode.Clear();
@@ -1735,6 +1765,8 @@ namespace Enhanced_Handbook
                 return;
             }
 
+            overviewLayoutVersion++;
+
             capi?.Logger?.Debug("[Handbook Categories] DIAG: RebuildCategories - allPages={0}, createEverythingGrouped={1}, dirty={2}, initialized={3}",
                 allPages?.Count ?? -1, createEverythingGrouped, categoriesDirty, categoriesInitialized);
 
@@ -1759,6 +1791,7 @@ namespace Enhanced_Handbook
             else
             {
                 englishNormalizedTitleByPage.Clear();
+                pageSearchDataCache.Clear();
             }
 
             var itemPagesByCode = allPages
@@ -5375,10 +5408,10 @@ namespace Enhanced_Handbook
                     }
                 }
 
-                PageTitleData titleData = GetPageTitleData(page);
-                string normalizedTitle = titleData.NormalizedPrimaryTitle;
-                string searchableContent = GetSearchableContent(page, titleData);
-                HashSet<string> searchableWords = ExtractWords(searchableContent);
+                PageSearchData searchData = GetPageSearchData(page);
+                string normalizedTitle = searchData.NormalizedTitle;
+                string searchableContent = searchData.SearchableContent;
+                HashSet<string> searchableWords = searchData.Words;
 
                 for (int i = 0; i < wordCategories.Length; i++)
                 {
@@ -7785,10 +7818,10 @@ namespace Enhanced_Handbook
                 return true;
             }
 
-            PageTitleData titleData = GetPageTitleData(page);
-            string normalizedTitle = titleData.NormalizedPrimaryTitle;
-            string searchableContent = GetSearchableContent(page, titleData);
-            HashSet<string> searchableWords = ExtractWords(searchableContent);
+            PageSearchData searchData = GetPageSearchData(page);
+            string normalizedTitle = searchData.NormalizedTitle;
+            string searchableContent = searchData.SearchableContent;
+            HashSet<string> searchableWords = searchData.Words;
 
             float bestWeight = 0f;
 
@@ -8283,6 +8316,51 @@ namespace Enhanced_Handbook
             return content;
         }
 
+        private static PageSearchData GetPageSearchData(GuiHandbookPage page)
+        {
+            if (page == null)
+            {
+                return BuildPageSearchData(null);
+            }
+
+            // Group pages can be renamed or gain/lose members at any time, so never cache them.
+            if (page is GroupHandbookPage)
+            {
+                return BuildPageSearchData(page);
+            }
+
+            return pageSearchDataCache.GetOrAdd(page, BuildPageSearchData);
+        }
+
+        private static PageSearchData BuildPageSearchData(GuiHandbookPage page)
+        {
+            if (page == null)
+            {
+                return new PageSearchData(string.Empty, string.Empty, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+            }
+
+            PageTitleData titleData = GetPageTitleData(page);
+            string searchableContent = GetSearchableContent(page, titleData) ?? string.Empty;
+            return new PageSearchData(titleData.NormalizedPrimaryTitle, searchableContent, ExtractWords(searchableContent));
+        }
+
+        private sealed class PageSearchData
+        {
+            internal PageSearchData(string normalizedTitle, string searchableContent, HashSet<string> words)
+            {
+                NormalizedTitle = normalizedTitle ?? string.Empty;
+                SearchableContent = searchableContent ?? string.Empty;
+                Words = words;
+            }
+
+            internal string NormalizedTitle { get; }
+
+            internal string SearchableContent { get; }
+
+            // Shared between searches: callers must treat it as read-only.
+            internal HashSet<string> Words { get; }
+        }
+
         private static PageTitleData GetPageTitleData(GuiHandbookPage page)
         {
             string localizedTitle = GetNormalizedTitle(page);
@@ -8358,6 +8436,7 @@ namespace Enhanced_Handbook
         private static void PopulateEnglishTitleCache(IEnumerable<GuiHandbookPage> pages)
         {
             englishNormalizedTitleByPage.Clear();
+            pageSearchDataCache.Clear();
 
             if (pages == null)
             {
@@ -8402,6 +8481,9 @@ namespace Enhanced_Handbook
                         Lang.ChangeLanguage(EnglishLocaleCode);
                     }
                 }
+
+                // Titles may have been read in English while the locale was switched.
+                pageSearchDataCache.Clear();
             }
         }
 
