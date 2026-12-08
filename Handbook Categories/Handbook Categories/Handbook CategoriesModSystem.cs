@@ -127,6 +127,8 @@ namespace Enhanced_Handbook
             harmony.Patch(AccessTools.Method(typeof(GuiElementFlatList), nameof(GuiElementFlatList.RenderInteractiveElements)),
                 postfix: new HarmonyMethod(typeof(HandbookCategoryPatches), nameof(HandbookCategoryPatches.RenderFlatListPostfix)));
 
+            BetterHandbookCompat.Apply(api, harmony);
+
             api.Event.LeaveWorld += OnLeaveWorld;
             api.Event.LevelFinalize += OnLevelFinalize;
         }
@@ -143,6 +145,7 @@ namespace Enhanced_Handbook
 
             HandbookCategoryManager.Clear();
             harmony?.UnpatchAll(HarmonyId);
+            BetterHandbookCompat.Reset();
             harmony = null;
             capi = null;
             setupDialog = null;
