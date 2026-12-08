@@ -81,54 +81,79 @@ namespace Enhanced_Handbook
             harmony = new Harmony(HarmonyId);
 
             var baseType = typeof(GuiDialogHandbook);
-            harmony.Patch(AccessTools.Method(baseType, "LoadPages_Async"),
+            SafePatch(AccessTools.Method(baseType, "LoadPages_Async"),
                 postfix: new HarmonyMethod(typeof(HandbookCategoryPatches), nameof(HandbookCategoryPatches.AfterPagesLoaded)));
 
-            harmony.Patch(AccessTools.Method(baseType, "initOverviewGui"),
+            SafePatch(AccessTools.Method(baseType, "initOverviewGui"),
                 postfix: new HarmonyMethod(typeof(HandbookCategoryPatches), nameof(HandbookCategoryPatches.InitOverviewGuiPostfix)));
 
-            harmony.Patch(AccessTools.Method(baseType, "initDetailGui"),
+            SafePatch(AccessTools.Method(baseType, "initDetailGui"),
                 postfix: new HarmonyMethod(typeof(HandbookCategoryPatches), nameof(HandbookCategoryPatches.InitDetailGuiPostfix)));
 
-            harmony.Patch(AccessTools.Method(baseType, nameof(GuiDialogHandbook.FilterItems)),
+            SafePatch(AccessTools.Method(baseType, nameof(GuiDialogHandbook.FilterItems)),
                 prefix: new HarmonyMethod(typeof(HandbookCategoryPatches), nameof(HandbookCategoryPatches.FilterItemsPrefix)));
 
-            harmony.Patch(AccessTools.Method(baseType, nameof(GuiDialogHandbook.OnGuiClosed)),
+            SafePatch(AccessTools.Method(baseType, nameof(GuiDialogHandbook.OnGuiClosed)),
                 postfix: new HarmonyMethod(typeof(HandbookCategoryPatches), nameof(HandbookCategoryPatches.OnGuiClosedPostfix)));
 
-            harmony.Patch(AccessTools.Method(baseType, "onLeftClickListElement"),
+            SafePatch(AccessTools.Method(baseType, "onLeftClickListElement"),
                 prefix: new HarmonyMethod(typeof(HandbookCategoryPatches), nameof(HandbookCategoryPatches.OnLeftClickListElementPrefix)));
 
-            harmony.Patch(AccessTools.Method(baseType, "OnButtonBack"),
+            SafePatch(AccessTools.Method(baseType, "OnButtonBack"),
                 prefix: new HarmonyMethod(typeof(HandbookCategoryPatches), nameof(HandbookCategoryPatches.OnButtonBackPrefix)));
 
-            harmony.Patch(AccessTools.Method(baseType, nameof(GuiDialogHandbook.OnRenderGUI), new[] { typeof(float) }),
+            SafePatch(AccessTools.Method(baseType, nameof(GuiDialogHandbook.OnRenderGUI), new[] { typeof(float) }),
                 postfix: new HarmonyMethod(typeof(HandbookCategoryPatches), nameof(HandbookCategoryPatches.OnRenderGuiPostfix)),
                 transpiler: new HarmonyMethod(typeof(HandbookCategoryPatches), nameof(HandbookCategoryPatches.OnRenderGuiTranspiler)));
 
-            harmony.Patch(AccessTools.Method(baseType, "OnNewScrollbarvalueDetailPage", new[] { typeof(float) }),
+            SafePatch(AccessTools.Method(baseType, "OnNewScrollbarvalueDetailPage", new[] { typeof(float) }),
                 prefix: new HarmonyMethod(typeof(HandbookCategoryPatches), nameof(HandbookCategoryPatches.OnNewScrollbarvalueDetailPagePrefix)));
 
-            harmony.Patch(AccessTools.Method(typeof(GuiDialogSurvivalHandbook), "genTabs"),
+            SafePatch(AccessTools.Method(typeof(GuiDialogSurvivalHandbook), "genTabs"),
                 postfix: new HarmonyMethod(typeof(HandbookCategoryPatches), nameof(HandbookCategoryPatches.GenTabsPostfix)));
 
-            harmony.Patch(AccessTools.Method(typeof(GuiElementVerticalTabs), nameof(GuiElementVerticalTabs.ComposeTextElements), new[]
+            SafePatch(AccessTools.Method(typeof(GuiElementVerticalTabs), nameof(GuiElementVerticalTabs.ComposeTextElements), new[]
             {
                 typeof(Cairo.Context),
                 typeof(Cairo.ImageSurface)
             }), prefix: new HarmonyMethod(typeof(HandbookCategoryPatches), nameof(HandbookCategoryPatches.ComposeVerticalTabsPrefix)));
 
-            harmony.Patch(AccessTools.Method(typeof(GuiElementFlatList), nameof(GuiElementFlatList.OnMouseUpOnElement)),
+            SafePatch(AccessTools.Method(typeof(GuiElementFlatList), nameof(GuiElementFlatList.OnMouseUpOnElement)),
                 prefix: new HarmonyMethod(typeof(HandbookCategoryPatches), nameof(HandbookCategoryPatches.OnMouseUpOnElementPrefix)));
 
-            harmony.Patch(AccessTools.Method(typeof(GuiElementFlatList), nameof(GuiElementFlatList.OnMouseDownOnElement)),
+            SafePatch(AccessTools.Method(typeof(GuiElementFlatList), nameof(GuiElementFlatList.OnMouseDownOnElement)),
                 postfix: new HarmonyMethod(typeof(HandbookCategoryPatches), nameof(HandbookCategoryPatches.OnMouseDownOnElementPostfix)));
 
-            harmony.Patch(AccessTools.Method(typeof(GuiElementFlatList), nameof(GuiElementFlatList.RenderInteractiveElements)),
+            SafePatch(AccessTools.Method(typeof(GuiElementFlatList), nameof(GuiElementFlatList.RenderInteractiveElements)),
                 postfix: new HarmonyMethod(typeof(HandbookCategoryPatches), nameof(HandbookCategoryPatches.RenderFlatListPostfix)));
+
+            VanillaHandbookFixes.Apply(harmony, api);
+            HandbookPerformancePatches.Apply(harmony, api);
 
             api.Event.LeaveWorld += OnLeaveWorld;
             api.Event.LevelFinalize += OnLevelFinalize;
+        }
+
+        private void SafePatch(MethodBase original, HarmonyMethod prefix = null, HarmonyMethod postfix = null, HarmonyMethod transpiler = null)
+        {
+            string target = original == null ? "<missing method>" : $"{original.DeclaringType?.Name}.{original.Name}";
+            HarmonyMethod patch = prefix ?? postfix ?? transpiler;
+            string patchName = patch?.method?.Name ?? "<unknown patch>";
+
+            if (original == null)
+            {
+                capi?.Logger?.Warning("[Enhanced Handbook] Could not find the game method for patch {0}; that feature is disabled. This usually means the game version changed.", patchName);
+                return;
+            }
+
+            try
+            {
+                harmony.Patch(original, prefix: prefix, postfix: postfix, transpiler: transpiler);
+            }
+            catch (Exception ex)
+            {
+                capi?.Logger?.Error("[Enhanced Handbook] Failed to apply patch {0} to {1}; that feature is disabled: {2}", patchName, target, ex);
+            }
         }
 
         public override void Dispose()
@@ -142,6 +167,7 @@ namespace Enhanced_Handbook
             }
 
             HandbookCategoryManager.Clear();
+            HandbookPerformancePatches.Reset();
             harmony?.UnpatchAll(HarmonyId);
             harmony = null;
             capi = null;
@@ -151,6 +177,7 @@ namespace Enhanced_Handbook
         private void OnLeaveWorld()
         {
             HandbookCategoryManager.Clear();
+            HandbookPerformancePatches.ClearCaches();
             setupDialog = null;
         }
 
@@ -1459,7 +1486,32 @@ namespace Enhanced_Handbook
             return dialog.OpenDetailPageFor(GuidePageCode);
         }
 
+        private static bool filterFailureLogged;
+
         public static bool FilterItemsPrefix(GuiDialogHandbook __instance)
+        {
+            try
+            {
+                return FilterItemsPrefixCore(__instance);
+            }
+            catch (Exception ex)
+            {
+                // A failure in our filter must never break the handbook. Fall back to the
+                // vanilla filter for this call and log the first failure only.
+                // (Approach adapted from BetterHandbook by garward, MIT License.)
+                if (!filterFailureLogged)
+                {
+                    filterFailureLogged = true;
+                    HandbookCategoryManager.ClientApi?.Logger?.Error(
+                        "[Enhanced Handbook] Category filtering failed; falling back to the vanilla handbook filter. Further failures will not be logged: {0}",
+                        ex);
+                }
+
+                return true;
+            }
+        }
+
+        private static bool FilterItemsPrefixCore(GuiDialogHandbook __instance)
         {
             if (ShownPagesField?.GetValue(__instance) is not List<IFlatListItem> shownPages)
             {
