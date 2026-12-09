@@ -115,6 +115,15 @@ dotnet test --nologo --verbosity=minimal
 - **Side**: Client only
 - **Dependencies**: [HarmonyLib](https://github.com/pardeike/Harmony) (bundled)
 
+### BetterHandbook
+
+Enhanced Handbook detects [BetterHandbook](https://github.com/Garward/VintageStoryModding/tree/main/BetterHandbook) automatically and switches to a compatibility mode (look for `BetterHandbook detected` in `client-main.log`). No configuration is needed:
+
+- Enhanced Handbook filters its own category tabs, groups and the Everything tab.
+- BetterHandbook keeps its Mods and Bookmarks tabs, detail page buttons (Uses, Auto Fill, Bookmark, Lock), recipe overlays, slideshow scrolling, and its cached/lazy filtering and variant grouping for vanilla tabs when Enhanced Handbook's original search mode hands those tabs back.
+
+If a future BetterHandbook update renames its internals, Enhanced Handbook logs a warning. In that case, set `EnableHandbookPerformanceOptimizations` and `EnableVariantGrouping` to `false` in `ModConfig/betterhandbook.json` as a workaround.
+
 ---
 
 ## License

@@ -129,6 +129,7 @@ namespace Enhanced_Handbook
 
             VanillaHandbookFixes.Apply(harmony, api);
             HandbookPerformancePatches.Apply(harmony, api);
+            BetterHandbookCompat.Apply(api, harmony);
 
             api.Event.LeaveWorld += OnLeaveWorld;
             api.Event.LevelFinalize += OnLevelFinalize;
@@ -169,6 +170,7 @@ namespace Enhanced_Handbook
             HandbookCategoryManager.Clear();
             HandbookPerformancePatches.Reset();
             harmony?.UnpatchAll(HarmonyId);
+            BetterHandbookCompat.Reset();
             harmony = null;
             capi = null;
             setupDialog = null;
