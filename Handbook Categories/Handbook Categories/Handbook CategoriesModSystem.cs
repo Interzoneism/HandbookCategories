@@ -19,8 +19,13 @@ namespace Enhanced_Handbook
         private const string HarmonyId = "handbookcategories.core";
 
         private Harmony harmony;
+
         private ICoreClientAPI capi;
+
         private HandbookSetupDialog setupDialog;
+
+        /// <summary>The running mod system, so handbook patches can open the Enhanced Handbook panel.</summary>
+        internal static Handbook_CategoriesModSystem Instance { get; private set; }
 
         private static readonly char[] QuoteCharacters = { '"', '\'' };
 
@@ -45,7 +50,7 @@ namespace Enhanced_Handbook
         public override void StartClientSide(ICoreClientAPI api)
         {
             capi = api ?? throw new ArgumentNullException(nameof(api));
-
+            Instance = this;
             HandbookCategoryManager.Initialize(api);
 
             capi.ChatCommands
@@ -74,7 +79,7 @@ namespace Enhanced_Handbook
 
             capi.ChatCommands
                 .Create("setupbook")
-                .WithDescription("Opens Enhanced Handbook customization settings")
+                .WithDescription("Opens the Enhanced Handbook panel, where you switch its features on or off")
                 .IgnoreAdditionalArgs()
                 .HandleWith(OnSetupBookCommand);
 
@@ -134,7 +139,6 @@ namespace Enhanced_Handbook
             BetterHandbookCompat.Apply(api, harmony);
 
             api.Event.LeaveWorld += OnLeaveWorld;
-            api.Event.LevelFinalize += OnLevelFinalize;
         }
 
         private void SafePatch(MethodBase original, HarmonyMethod prefix = null, HarmonyMethod postfix = null, HarmonyMethod transpiler = null)
@@ -166,11 +170,15 @@ namespace Enhanced_Handbook
             if (capi != null)
             {
                 capi.Event.LeaveWorld -= OnLeaveWorld;
-                capi.Event.LevelFinalize -= OnLevelFinalize;
             }
 
             HandbookCategoryManager.Clear();
             HandbookPerformancePatches.Reset();
+            if (ReferenceEquals(Instance, this))
+            {
+                Instance = null;
+            }
+
             harmony?.UnpatchAll(HarmonyId);
             BetterHandbookCompat.Reset();
             harmony = null;
@@ -184,27 +192,6 @@ namespace Enhanced_Handbook
             HandbookPerformancePatches.ClearCaches();
             AttributeRenderingLibraryCompat.Reset();
             setupDialog = null;
-        }
-
-        private void OnLevelFinalize()
-        {
-            if (capi == null)
-            {
-                return;
-            }
-
-            HandbookCategoriesConfig config = capi.LoadModConfig<HandbookCategoriesConfig>(HandbookCategoriesConfig.ConfigFileName)
-                ?? HandbookCategoriesConfig.CreateDefault();
-
-            if (config == null || config.HasSeenSetupMessage)
-            {
-                return;
-            }
-
-            capi.ShowChatMessage(
-                "Thanks for installing the mod Enhanced Handbook! Write .setupbook in the chat to customize it to your needs.");
-            config.HasSeenSetupMessage = true;
-            capi.StoreModConfig(config, HandbookCategoriesConfig.ConfigFileName);
         }
 
         private TextCommandResult OnCategoryModCommand(TextCommandCallingArgs args)
@@ -244,6 +231,9 @@ namespace Enhanced_Handbook
 
             HandbookCategoryConfigEntry category = config.Categories
                 .FirstOrDefault(entry => entry != null && entry.Name != null && entry.Name.Equals(categoryNameInput, StringComparison.OrdinalIgnoreCase));
+
+            // Using a category command means the player wants custom tabs.
+            config.EnableCustomCategories = true;
 
             bool createdCategory = false;
             if (category == null)
@@ -676,7 +666,7 @@ namespace Enhanced_Handbook
 
             if (setupDialog == null)
             {
-                setupDialog = new HandbookSetupDialog(capi, config, RunDefaultCategoriesCommand);
+                setupDialog = new HandbookSetupDialog(capi, config, RunDefaultCategoriesCommand, HandbookCategoryPatches.OpenGuide);
                 return;
             }
 
@@ -708,6 +698,7 @@ namespace Enhanced_Handbook
 
             config.Categories?.Clear();
             config.Categories = defaultCategories;
+            config.EnableCustomCategories = true;
 
             capi.StoreModConfig(config, HandbookCategoriesConfig.ConfigFileName);
             HandbookCategoryManager.ReloadConfiguration();
@@ -724,9 +715,32 @@ namespace Enhanced_Handbook
                 return TextCommandResult.Error("Client API unavailable");
             }
 
+            OpenFeaturePanel();
+            return TextCommandResult.Success("Opened the Enhanced Handbook panel");
+        }
+
+        /// <summary>Opens the Enhanced Handbook panel, or brings it back to front if it is already open.</summary>
+        internal void OpenFeaturePanel()
+        {
+            if (capi == null)
+            {
+                return;
+            }
+
             EnsureSetupDialog();
-            setupDialog?.TryOpen();
-            return TextCommandResult.Success("Opened Enhanced Handbook setup");
+
+            if (setupDialog == null)
+            {
+                return;
+            }
+
+            if (setupDialog.IsOpened())
+            {
+                setupDialog.Focus();
+                return;
+            }
+
+            setupDialog.TryOpen();
         }
 
         private static List<CommandToken> TokenizeArguments(string input)
@@ -991,10 +1005,13 @@ namespace Enhanced_Handbook
     internal static class HandbookCategoryPatches
     {
         private const string SearchHelpButtonKey = "handbookcategories-search-help";
-        private const string SearchHelpHoverKey = "handbookcategories-search-help-hover";
         private const string RecipesOnlyHoverKey = "handbookcategories-recipes-only-hover";
         private const string OriginalSearchHoverKey = "handbookcategories-original-search-hover";
         private const string CreateCategoryHoverKey = "handbookcategories-create-category-hover";
+
+        private const string CustomizeButtonKey = "enhancedhandbook-customize-button";
+
+        private const string CustomizeHoverKey = "enhancedhandbook-customize-hover";
         private const double SearchHelpSpacing = 6.0;
 
         private const string GuidePageCode = "handbookcategories-guide";
@@ -1090,11 +1107,18 @@ namespace Enhanced_Handbook
 
             EnsureHandbookDialogPosition(overviewGui);
 
-            EnsureSearchHelpTooltip(__instance, overviewGui);
-
             EnsureRecipesOnlyToggle(__instance, overviewGui);
-            EnsureCreateButton(__instance, overviewGui);
 
+            if (HandbookCategoryManager.CustomCategoriesEnabled)
+            {
+                EnsureCreateButton(__instance, overviewGui);
+            }
+            else
+            {
+                HandbookCategoryManager.ForgetCreateButton();
+            }
+
+            EnsureCustomizeButton(overviewGui);
             if (HandbookCategoryManager.DragAndDropEnabled)
             {
                 HandbookPageDragManager.RegisterOverview(__instance, overviewGui);
@@ -1162,7 +1186,7 @@ namespace Enhanced_Handbook
 
         public static bool OnLeftClickListElementPrefix(GuiDialogHandbook __instance, int index)
         {
-            if (HandbookCategoryManager.DragAndDropEnabled)
+            if (HandbookCategoryManager.ListInteractionsEnabled)
             {
                 if (HandbookCategoryManager.IsCreateCategoryPromptOpen())
                 {
@@ -1204,7 +1228,7 @@ namespace Enhanced_Handbook
 
         public static bool OnButtonBackPrefix(GuiDialogHandbook __instance, ref bool __result)
         {
-            if (!HandbookCategoryManager.DragAndDropEnabled)
+            if (!HandbookCategoryManager.ListInteractionsEnabled)
             {
                 return true;
             }
@@ -1476,6 +1500,26 @@ namespace Enhanced_Handbook
             return true;
         }
 
+        /// <summary>
+        /// Opens the "Enhanced Handbook" tips page, opening the handbook first if needed.
+        /// </summary>
+        internal static void OpenGuide()
+        {
+            ICoreClientAPI api = HandbookCategoryManager.ClientApi;
+            GuiDialogSurvivalHandbook handbook = api?.Gui?.LoadedGuis?.OfType<GuiDialogSurvivalHandbook>().FirstOrDefault();
+            if (handbook == null)
+            {
+                return;
+            }
+
+            if (!handbook.IsOpened())
+            {
+                handbook.TryOpen();
+            }
+
+            OpenGuidePage(handbook);
+        }
+
         private static bool OpenGuidePage(GuiDialogHandbook dialog)
         {
             if (dialog == null)
@@ -1582,81 +1626,6 @@ namespace Enhanced_Handbook
             HandbookCategoryManager.UpdateBackButtonState(__instance);
 
             return false;
-        }
-
-        private static void EnsureSearchHelpTooltip(GuiDialogHandbook dialog, GuiComposer overviewGui)
-        {
-            if (overviewGui == null)
-            {
-                return;
-            }
-
-            ICoreClientAPI api = HandbookCategoryManager.ClientApi;
-            GuiElementTextInput searchInput = overviewGui.GetTextInput("searchField");
-
-            if (api == null || searchInput?.Bounds == null)
-            {
-                return;
-            }
-
-            double size = searchInput.Bounds.fixedHeight;
-            if (size <= 0.0)
-            {
-                size = 22.0;
-            }
-
-            ElementBounds helpBounds = searchInput.Bounds.CopyOffsetedSibling(searchInput.Bounds.fixedWidth + SearchHelpSpacing, 0.0);
-            EnsureOverviewParentBounds(overviewGui, helpBounds, searchInput.Bounds);
-            helpBounds.fixedX = searchInput.Bounds.fixedX + searchInput.Bounds.fixedWidth + SearchHelpSpacing;
-            helpBounds.fixedY = searchInput.Bounds.fixedY;
-            helpBounds.fixedWidth = size;
-            helpBounds.fixedHeight = size;
-            helpBounds.CalcWorldBounds();
-
-            CairoFont baseFont = CairoFont.WhiteSmallText().WithOrientation(EnumTextOrientation.Center);
-            CairoFont hoverFont = CairoFont.WhiteSmallText().WithOrientation(EnumTextOrientation.Center);
-
-            bool recompose = false;
-            GuiElementTextButton helpButton = overviewGui.GetButton(SearchHelpButtonKey);
-            if (helpButton == null)
-            {
-                helpButton = new GuiElementTextButton(api, "?", baseFont, hoverFont, () => OpenGuidePage(dialog), helpBounds, EnumButtonStyle.Small);
-                helpButton.SetOrientation(EnumTextOrientation.Center);
-                EnsureOverviewParentBounds(overviewGui, helpButton.Bounds, searchInput.Bounds, helpBounds);
-                helpButton.Bounds.CalcWorldBounds();
-                overviewGui.AddInteractiveElement(helpButton, SearchHelpButtonKey);
-                recompose = true;
-            }
-            else
-            {
-                helpButton.Bounds = helpBounds;
-                EnsureOverviewParentBounds(overviewGui, helpButton.Bounds, searchInput.Bounds, helpBounds);
-                helpButton.Bounds.CalcWorldBounds();
-            }
-
-            ElementBounds hoverBounds = helpBounds.FlatCopy();
-            EnsureOverviewParentBounds(overviewGui, hoverBounds, helpBounds, searchInput.Bounds);
-            GuiElementHoverText hoverText = overviewGui.GetHoverText(SearchHelpHoverKey);
-            string tooltipText = HandbookCategoryManager.GetSearchPrefixTooltip();
-
-            if (hoverText == null)
-            {
-                hoverText = new GuiElementHoverText(api, tooltipText, CairoFont.WhiteSmallText(), 480, hoverBounds);
-                hoverText.SetAutoWidth(true);
-                overviewGui.AddInteractiveElement(hoverText, SearchHelpHoverKey);
-                recompose = true;
-            }
-            else
-            {
-                hoverText.Bounds = hoverBounds;
-                hoverText.SetNewText(tooltipText);
-            }
-
-            if (recompose)
-            {
-                overviewGui.ReCompose();
-                EnsureHandbookDialogPosition(overviewGui);
-            }
         }
 
         private static bool EnsureButtonTooltip(GuiComposer overviewGui, string hoverKey, string tooltipText, ElementBounds targetBounds)
@@ -1802,6 +1771,19 @@ namespace Enhanced_Handbook
                 return;
             }
 
+            // The Recipes Only button is an opt-in feature. Without it, the optional "Orig. Search"
+            // quick toggle takes its place next to the pause button.
+            bool shouldShowRecipesToggle = HandbookCategoryManager.ShowRecipesOnlyButton;
+            if (!shouldShowRecipesToggle)
+            {
+                if (!shouldShowOriginalToggle)
+                {
+                    return;
+                }
+
+                originalSearchBounds = recipesOnlyBounds;
+            }
+
             EnsureOverviewParentBounds(overviewGui, recipesOnlyBounds, pauseButton?.Bounds, searchInput?.Bounds, recipesToggle?.Bounds, originalSearchToggle?.Bounds);
             EnsureOverviewParentBounds(overviewGui, originalSearchBounds, pauseButton?.Bounds, searchInput?.Bounds, recipesOnlyBounds, originalSearchToggle?.Bounds);
 
@@ -1872,7 +1854,11 @@ namespace Enhanced_Handbook
             bool desiredRecipesState = HandbookCategoryManager.RecipesOnlyEnabled;
             string recipesOnlyText = HandbookCategoryManager.GetRecipesOnlyToggleText();
 
-            if (recipesToggle == null)
+            if (!shouldShowRecipesToggle)
+            {
+                // Not shown: skip creating it.
+            }
+            else if (recipesToggle == null)
             {
                 recipesToggle = new LeftReleaseToggleButton(api, string.Empty, recipesOnlyText, font, on => OnRecipesOnlyToggled(dialog, on), recipesOnlyBounds, toggleable: true);
                 recipesToggle.SetValue(desiredRecipesState);
@@ -1901,11 +1887,14 @@ namespace Enhanced_Handbook
                 }
             }
 
-            recompose |= EnsureButtonTooltip(
-                overviewGui,
-                RecipesOnlyHoverKey,
-                HandbookCategoryManager.GetRecipesOnlyTooltipText(),
-                recipesToggle?.Bounds ?? recipesOnlyBounds);
+            if (shouldShowRecipesToggle)
+            {
+                recompose |= EnsureButtonTooltip(
+                    overviewGui,
+                    RecipesOnlyHoverKey,
+                    HandbookCategoryManager.GetRecipesOnlyTooltipText(),
+                    recipesToggle?.Bounds ?? recipesOnlyBounds);
+            }
 
             if (shouldShowOriginalToggle || originalSearchToggle != null)
             {
@@ -1922,6 +1911,71 @@ namespace Enhanced_Handbook
                 overviewGui.ReCompose();
                 EnsureHandbookDialogPosition(overviewGui);
             }
+        }
+
+        /// <summary>
+        /// The one permanent addition to the vanilla handbook: a small "Customize" button next to Back
+        /// that opens the Enhanced Handbook panel. While the panel lists optional features the player
+        /// hasn't looked at yet, the label is gold with a dot, which is the mod's only nudge.
+        /// </summary>
+        private static void EnsureCustomizeButton(GuiComposer overviewGui)
+        {
+            ICoreClientAPI api = HandbookCategoryManager.ClientApi;
+            if (overviewGui == null || api == null || overviewGui.GetButton(CustomizeButtonKey) != null)
+            {
+                return;
+            }
+
+            GuiElementTextButton backButton = overviewGui.GetButton("backButton");
+            if (backButton?.Bounds == null)
+            {
+                return;
+            }
+
+            bool hasNew = HandbookCategoryManager.HasUnseenFeatures;
+            string text = HandbookFeatures.Text("button-customize", "Customize");
+            if (hasNew)
+            {
+                text += " \u2022";
+            }
+
+            CairoFont baseFont = CairoFont.SmallButtonText(EnumButtonStyle.Normal);
+            if (hasNew)
+            {
+                baseFont.Color = (double[])GuiStyle.WarningTextColor.Clone();
+            }
+
+            CairoFont hoverFont = CairoFont.SmallButtonText(EnumButtonStyle.Normal);
+            hoverFont.Color = (double[])GuiStyle.ActiveButtonTextColor.Clone();
+
+            ElementBounds backBounds = backButton.Bounds;
+            ElementBounds bounds = backBounds.CopyOffsetedSibling(backBounds.fixedWidth + 2 * backBounds.fixedPaddingX + 10.0, 0.0);
+            bounds.fixedWidth = 0.0;
+            bounds.fixedHeight = 0.0;
+            EnsureOverviewParentBounds(overviewGui, bounds, backBounds);
+
+            GuiElementTextButton button = new(api, text, baseFont, hoverFont, OnCustomizeClicked, bounds, EnumButtonStyle.Normal);
+            button.SetOrientation(baseFont.Orientation);
+            overviewGui.AddInteractiveElement(button, CustomizeButtonKey);
+
+            // Compose once so the button sizes itself to its text, then cover it with the tooltip.
+            overviewGui.ReCompose();
+
+            string tooltip = hasNew
+                ? HandbookFeatures.Text("tooltip-customize-new", "Enhanced Handbook has optional features you haven't seen yet.")
+                : HandbookFeatures.Text("tooltip-customize", "Switch Enhanced Handbook features on or off.");
+            if (EnsureButtonTooltip(overviewGui, CustomizeHoverKey, tooltip, button.Bounds))
+            {
+                overviewGui.ReCompose();
+            }
+
+            EnsureHandbookDialogPosition(overviewGui);
+        }
+
+        private static bool OnCustomizeClicked()
+        {
+            Handbook_CategoriesModSystem.Instance?.OpenFeaturePanel();
+            return true;
         }
 
         private static void EnsureCreateButton(GuiDialogHandbook dialog, GuiComposer overviewGui)

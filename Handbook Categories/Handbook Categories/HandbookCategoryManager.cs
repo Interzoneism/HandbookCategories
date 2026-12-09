@@ -139,7 +139,16 @@ namespace Enhanced_Handbook
         internal const string RecipesOnlyToggleKey = "handbookcategories-recipes-toggle";
         internal const string OriginalSearchToggleKey = "handbookcategories-original-search-toggle";
         private static bool onlyGridPages = false;
+
         private static bool useOriginalSearch = false;
+
+        private static bool customCategoriesEnabled;
+
+        private static bool groupsEnabled;
+
+        private static bool showRecipesOnlyButton;
+
+        private static bool hasUnseenFeatures;
         private static bool showOriginalSearchToggle = true;
         private static bool showTutorialTab = true;
         private static bool showBlocksAndItemsTab = true;
@@ -217,7 +226,19 @@ namespace Enhanced_Handbook
 
         internal static bool RecipesOnlyEnabled => onlyGridPages;
 
-        internal static bool OriginalSearchEnabled => showOriginalSearchToggle && useOriginalSearch;
+        internal static bool OriginalSearchEnabled => useOriginalSearch;
+
+        internal static bool CustomCategoriesEnabled => customCategoriesEnabled;
+
+        internal static bool GroupsEnabled => groupsEnabled;
+
+        internal static bool ShowRecipesOnlyButton => showRecipesOnlyButton;
+
+        /// <summary>True while the Enhanced Handbook panel lists an optional feature the player hasn't looked at yet.</summary>
+        internal static bool HasUnseenFeatures => hasUnseenFeatures;
+
+        /// <summary>Clicks and Back presses inside the list need our handling whenever groups or drag-and-drop exist.</summary>
+        internal static bool ListInteractionsEnabled => enableDragAndDrop || groupsEnabled;
 
         internal static bool ShouldShowOriginalSearchToggle => showOriginalSearchToggle;
 
@@ -499,18 +520,38 @@ namespace Enhanced_Handbook
 
         internal static bool TrySetOriginalSearch(bool enabled)
         {
-            if (!showOriginalSearchToggle)
-            {
-                return false;
-            }
-
             if (useOriginalSearch == enabled)
             {
                 return false;
             }
 
             useOriginalSearch = enabled;
+
+            // The quick toggle and the "Smarter search" switch in the Enhanced Handbook panel are the same setting.
+            if (capi != null)
+            {
+                HandbookCategoriesConfig config = capi.LoadModConfig<HandbookCategoriesConfig>(HandbookCategoriesConfig.ConfigFileName)
+                    ?? HandbookCategoriesConfig.CreateDefault();
+                if (config.EnhancedSearch == enabled)
+                {
+                    config.EnhancedSearch = !enabled;
+                    capi.StoreModConfig(config, HandbookCategoriesConfig.ConfigFileName);
+                }
+            }
+
             return true;
+        }
+
+        /// <summary>Called by the Enhanced Handbook panel when it closes, so the "new" marker on the Customize button goes away.</summary>
+        internal static void SetHasUnseenFeatures(bool value)
+        {
+            if (hasUnseenFeatures == value)
+            {
+                return;
+            }
+
+            hasUnseenFeatures = value;
+            overviewLayoutVersion++;
         }
 
         internal static void MarkCategoriesDirty()
@@ -1024,6 +1065,10 @@ namespace Enhanced_Handbook
                 onlyGridPages = false;
                 showOriginalSearchToggle = false;
                 useOriginalSearch = false;
+                customCategoriesEnabled = false;
+                groupsEnabled = false;
+                showRecipesOnlyButton = false;
+                hasUnseenFeatures = false;
                 showTutorialTab = false;
                 showBlocksAndItemsTab = false;
                 showGuidesTab = false;
@@ -1071,25 +1116,34 @@ namespace Enhanced_Handbook
                 usingDefaultCategories = HasDefaultCategories(config);
             }
 
-            onlyGridPages = config?.OnlyGridPages ?? false;
-            showTutorialTab = !(config?.DisableTutorialTab ?? false);
-            showBlocksAndItemsTab = !(config?.DisableBlocksAndItemsTab ?? false);
-            showGuidesTab = !(config?.DisableGuidesTab ?? false);
-            showOriginalSearchToggle = !(config?.DisableOriginalSearchButton ?? false);
-            enableDragAndDrop = !(config?.DisableDragAndDrop ?? false);
-            enableFastReopen = !(config?.DisableFastReopen ?? false);
-            enableSlideshowScroll = !(config?.DisableSlideshowScroll ?? false);
-            enableCreatedByRecipeIndex = !(config?.DisableCreatedByRecipeIndex ?? false);
-            enableGroupCreationHotkeys = config?.EnableGroupCreationHotkeys ?? false;
-            createVariantCategories = config?.CreateVariantCategories ?? false;
-            createEverythingGrouped = config?.CreateEverythingGrouped ?? false;
+            // Each optional feature is gated by its master switch from the Enhanced Handbook panel,
+            // so turning a feature off never deletes its settings (categories, groups, sub-options).
+            customCategoriesEnabled = config.EnableCustomCategories;
+            groupsEnabled = config.EnableGroups;
+            showRecipesOnlyButton = config.ShowRecipesOnlyButton;
 
-            if (!showOriginalSearchToggle)
+            if (!customCategoriesEnabled)
             {
-                useOriginalSearch = false;
+                wordCategories = Array.Empty<WordCategoryDefinition>();
             }
 
-            HandbookPageDragManager.SetEnabled(capi, enableDragAndDrop);
+            onlyGridPages = showRecipesOnlyButton && config.OnlyGridPages;
+            showTutorialTab = !(customCategoriesEnabled && config.DisableTutorialTab);
+            showBlocksAndItemsTab = !(customCategoriesEnabled && config.DisableBlocksAndItemsTab);
+            showGuidesTab = !(customCategoriesEnabled && config.DisableGuidesTab);
+            showOriginalSearchToggle = !config.DisableOriginalSearchButton;
+            useOriginalSearch = !config.EnhancedSearch;
+            enableDragAndDrop = (customCategoriesEnabled || groupsEnabled) && !config.DisableDragAndDrop;
+            enableFastReopen = !config.DisableFastReopen;
+            enableSlideshowScroll = !config.DisableSlideshowScroll;
+            enableCreatedByRecipeIndex = !config.DisableCreatedByRecipeIndex;
+            enableGroupCreationHotkeys = groupsEnabled && config.EnableGroupCreationHotkeys;
+            createVariantCategories = groupsEnabled && config.CreateVariantCategories;
+            createEverythingGrouped = groupsEnabled && config.CreateEverythingGrouped;
+            hasUnseenFeatures = HandbookFeatures.HasUnseenFeatures(config);
+            // The drag manager also handles the SHIFT/CTRL-click group shortcuts, so it stays on for those.
+            // Dragging itself is only hooked up when drag and drop is on (see InitOverviewGuiPostfix).
+            HandbookPageDragManager.SetEnabled(capi, enableDragAndDrop || enableGroupCreationHotkeys);
 
             usingDefaultEnglishWordCategories = usingDefaultCategories;
 
@@ -9456,6 +9510,15 @@ namespace Enhanced_Handbook
             ApplyCreateButtonEnabledState(button);
         }
 
+        /// <summary>Stops tracking the Create Category button when the Custom tabs feature is off.</summary>
+        internal static void ForgetCreateButton()
+        {
+            trackedCreateButtonComposer = null;
+            trackedCreateButton = null;
+            trackedCloseButton = null;
+            trackedHandbookDialog = null;
+        }
+
         internal static void SetCreateCategoryPromptOpen(bool isOpen)
         {
             if (createCategoryPromptOpen == isOpen)
@@ -9841,7 +9904,8 @@ namespace Enhanced_Handbook
                 return false;
             }
 
-            int hashIndex = searchText.IndexOf('#');
+            // "#name" creates or updates a category, which is part of the Custom tabs feature.
+            int hashIndex = customCategoriesEnabled ? searchText.IndexOf('#') : -1;
             if (hashIndex < 0)
             {
                 beforeHash = searchText;
@@ -10886,7 +10950,8 @@ namespace Enhanced_Handbook
             // the player stranded inside a group with a dead Back button. Stale entries are
             // pruned in PruneGroupNavigationHistory once the groups have been re-registered.
 
-            if (groupConfig?.Groups == null || groupConfig.Groups.Count == 0 || allPages == null || allPages.Count == 0)
+            // With the Groups feature switched off, saved groups stay in the config but aren't shown.
+            if (!groupsEnabled || groupConfig?.Groups == null || groupConfig.Groups.Count == 0 || allPages == null || allPages.Count == 0)
             {
                 ResetNextGroupIdFromConfig();
                 return;
