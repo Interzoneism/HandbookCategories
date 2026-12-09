@@ -90,8 +90,10 @@ namespace Enhanced_Handbook
             harmony.Patch(AccessTools.Method(baseType, "initDetailGui"),
                 postfix: new HarmonyMethod(typeof(HandbookCategoryPatches), nameof(HandbookCategoryPatches.InitDetailGuiPostfix)));
 
+            // Priority.First: other mods (e.g. Attribute Rendering Library) replace FilterItems with a prefix that
+            // returns false. Harmony then skips every later bool prefix, so ours must run before theirs.
             harmony.Patch(AccessTools.Method(baseType, nameof(GuiDialogHandbook.FilterItems)),
-                prefix: new HarmonyMethod(typeof(HandbookCategoryPatches), nameof(HandbookCategoryPatches.FilterItemsPrefix)));
+                prefix: new HarmonyMethod(typeof(HandbookCategoryPatches), nameof(HandbookCategoryPatches.FilterItemsPrefix)) { priority = Priority.First });
 
             harmony.Patch(AccessTools.Method(baseType, nameof(GuiDialogHandbook.OnGuiClosed)),
                 postfix: new HarmonyMethod(typeof(HandbookCategoryPatches), nameof(HandbookCategoryPatches.OnGuiClosedPostfix)));
@@ -151,6 +153,7 @@ namespace Enhanced_Handbook
         private void OnLeaveWorld()
         {
             HandbookCategoryManager.Clear();
+            AttributeRenderingLibraryCompat.Reset();
             setupDialog = null;
         }
 
@@ -1512,6 +1515,11 @@ namespace Enhanced_Handbook
             if (candidatePages == null)
             {
                 return true;
+            }
+
+            if (AttributeRenderingLibraryCompat.IsActive)
+            {
+                candidatePages = candidatePages.Where(page => !AttributeRenderingLibraryCompat.IsExcludedFromHandbook(page)).ToList();
             }
 
             HandbookCategoryManager.ApplyCategoryFilter(__instance.currentCatgoryCode, candidatePages, shownPages, overviewGui, currentSearch, loading, listHeight);

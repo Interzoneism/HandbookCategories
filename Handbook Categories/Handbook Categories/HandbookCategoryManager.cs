@@ -7758,8 +7758,15 @@ namespace Enhanced_Handbook
                 return null;
             }
 
+            GuiHandbookItemStackPage page;
+            string providerPageCode = AttributeRenderingLibraryCompat.GetProviderPageCode(output);
+            if (providerPageCode != null && itemPagesByCode.TryGetValue(providerPageCode, out page))
+            {
+                return page;
+            }
+
             string pageCode = GuiHandbookItemStackPage.PageCodeForStack(output);
-            if (itemPagesByCode.TryGetValue(pageCode, out GuiHandbookItemStackPage page))
+            if (itemPagesByCode.TryGetValue(pageCode, out page))
             {
                 return page;
             }
