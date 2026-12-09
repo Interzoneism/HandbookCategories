@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -91,6 +92,12 @@ namespace Enhanced_Handbook
         private static readonly List<string> orderedCategories = new();
         private static readonly Dictionary<string, double[]> tabBackgroundByCategory = new();
         private static readonly Dictionary<GuiHandbookPage, string> englishNormalizedTitleByPage = new();
+
+        // Per-page search data (normalized titles, searchable text and word set). Building this
+        // is the expensive part of matching a page, and it used to be rebuilt for every page on
+        // every keystroke. Pages are categorized on the page-loading thread, so this is concurrent.
+        // Idea adapted from BetterHandbook's handbook search cache (garward, MIT License).
+        private static readonly ConcurrentDictionary<GuiHandbookPage, PageSearchData> pageSearchDataCache = new();
         private static readonly Dictionary<GuiHandbookPage, RowHighlight> rowHighlights = new();
         private static readonly List<GroupHandbookPage> activeGroupPages = new();
         private static readonly Dictionary<GuiHandbookPage, List<GroupHandbookPage>> groupsByMemberPage = new();
@@ -132,12 +139,25 @@ namespace Enhanced_Handbook
         internal const string RecipesOnlyToggleKey = "handbookcategories-recipes-toggle";
         internal const string OriginalSearchToggleKey = "handbookcategories-original-search-toggle";
         private static bool onlyGridPages = false;
+
         private static bool useOriginalSearch = false;
+
+        private static bool customCategoriesEnabled;
+
+        private static bool groupsEnabled;
+
+        private static bool showRecipesOnlyButton;
+
+        private static bool hasUnseenFeatures;
         private static bool showOriginalSearchToggle = true;
         private static bool showTutorialTab = true;
         private static bool showBlocksAndItemsTab = true;
         private static bool showGuidesTab = true;
         private static bool enableDragAndDrop = true;
+        private static bool enableFastReopen = true;
+        private static bool enableSlideshowScroll = true;
+        private static bool enableCreatedByRecipeIndex = true;
+        private static int overviewLayoutVersion;
         private static bool enableGroupCreationHotkeys = false;
         private static bool createVariantCategories = false;
         private static bool createEverythingGrouped = false;
@@ -206,11 +226,35 @@ namespace Enhanced_Handbook
 
         internal static bool RecipesOnlyEnabled => onlyGridPages;
 
-        internal static bool OriginalSearchEnabled => showOriginalSearchToggle && useOriginalSearch;
+        internal static bool OriginalSearchEnabled => useOriginalSearch;
+
+        internal static bool CustomCategoriesEnabled => customCategoriesEnabled;
+
+        internal static bool GroupsEnabled => groupsEnabled;
+
+        internal static bool ShowRecipesOnlyButton => showRecipesOnlyButton;
+
+        /// <summary>True while the Enhanced Handbook panel lists an optional feature the player hasn't looked at yet.</summary>
+        internal static bool HasUnseenFeatures => hasUnseenFeatures;
+
+        /// <summary>Clicks and Back presses inside the list need our handling whenever groups or drag-and-drop exist.</summary>
+        internal static bool ListInteractionsEnabled => enableDragAndDrop || groupsEnabled;
 
         internal static bool ShouldShowOriginalSearchToggle => showOriginalSearchToggle;
 
         internal static bool DragAndDropEnabled => enableDragAndDrop;
+
+        internal static bool FastReopenEnabled => enableFastReopen;
+
+        internal static bool SlideshowScrollEnabled => enableSlideshowScroll;
+
+        internal static bool CreatedByRecipeIndexEnabled => enableCreatedByRecipeIndex;
+
+        /// <summary>Changes whenever categories or tab layout may have changed.</summary>
+        internal static int OverviewLayoutVersion => overviewLayoutVersion;
+
+        /// <summary>True when the next genTabs call will rebuild categories (and so the tabs).</summary>
+        internal static bool CategoriesNeedRebuild => categoriesDirty || !categoriesInitialized;
 
         internal static bool GroupCreationHotkeysEnabled => enableGroupCreationHotkeys;
 
@@ -476,18 +520,38 @@ namespace Enhanced_Handbook
 
         internal static bool TrySetOriginalSearch(bool enabled)
         {
-            if (!showOriginalSearchToggle)
-            {
-                return false;
-            }
-
             if (useOriginalSearch == enabled)
             {
                 return false;
             }
 
             useOriginalSearch = enabled;
+
+            // The quick toggle and the "Smarter search" switch in the Enhanced Handbook panel are the same setting.
+            if (capi != null)
+            {
+                HandbookCategoriesConfig config = capi.LoadModConfig<HandbookCategoriesConfig>(HandbookCategoriesConfig.ConfigFileName)
+                    ?? HandbookCategoriesConfig.CreateDefault();
+                if (config.EnhancedSearch == enabled)
+                {
+                    config.EnhancedSearch = !enabled;
+                    capi.StoreModConfig(config, HandbookCategoriesConfig.ConfigFileName);
+                }
+            }
+
             return true;
+        }
+
+        /// <summary>Called by the Enhanced Handbook panel when it closes, so the "new" marker on the Customize button goes away.</summary>
+        internal static void SetHasUnseenFeatures(bool value)
+        {
+            if (hasUnseenFeatures == value)
+            {
+                return;
+            }
+
+            hasUnseenFeatures = value;
+            overviewLayoutVersion++;
         }
 
         internal static void MarkCategoriesDirty()
@@ -843,9 +907,15 @@ namespace Enhanced_Handbook
 
             internal int InsertIndex { get; }
 
-            internal string DisplayCategoryCode { get; }
+            internal string DisplayCategoryCode { get; set; }
 
             internal GuiHandbookPage SelectedPage { get; }
+
+            /// <summary>
+            /// The group whose contents were on screen when the new group was requested, if any.
+            /// The picked pages are moved out of it and the new group is placed next to it.
+            /// </summary>
+            internal GroupHandbookPage SourceGroup { get; set; }
         }
 
         private readonly struct WeightedHandbookPage
@@ -982,8 +1052,10 @@ namespace Enhanced_Handbook
         internal static void ReloadConfiguration()
         {
             categoriesDirty = true;
+            overviewLayoutVersion++;
             categoriesInitialized = false;
             englishNormalizedTitleByPage.Clear();
+            pageSearchDataCache.Clear();
             ResetStoneVariantCache();
             ResetCeramicVariantCache();
 
@@ -993,6 +1065,10 @@ namespace Enhanced_Handbook
                 onlyGridPages = false;
                 showOriginalSearchToggle = false;
                 useOriginalSearch = false;
+                customCategoriesEnabled = false;
+                groupsEnabled = false;
+                showRecipesOnlyButton = false;
+                hasUnseenFeatures = false;
                 showTutorialTab = false;
                 showBlocksAndItemsTab = false;
                 showGuidesTab = false;
@@ -1040,22 +1116,34 @@ namespace Enhanced_Handbook
                 usingDefaultCategories = HasDefaultCategories(config);
             }
 
-            onlyGridPages = config?.OnlyGridPages ?? false;
-            showTutorialTab = !(config?.DisableTutorialTab ?? false);
-            showBlocksAndItemsTab = !(config?.DisableBlocksAndItemsTab ?? false);
-            showGuidesTab = !(config?.DisableGuidesTab ?? false);
-            showOriginalSearchToggle = !(config?.DisableOriginalSearchButton ?? false);
-            enableDragAndDrop = !(config?.DisableDragAndDrop ?? false);
-            enableGroupCreationHotkeys = config?.EnableGroupCreationHotkeys ?? false;
-            createVariantCategories = config?.CreateVariantCategories ?? false;
-            createEverythingGrouped = config?.CreateEverythingGrouped ?? false;
+            // Each optional feature is gated by its master switch from the Enhanced Handbook panel,
+            // so turning a feature off never deletes its settings (categories, groups, sub-options).
+            customCategoriesEnabled = config.EnableCustomCategories;
+            groupsEnabled = config.EnableGroups;
+            showRecipesOnlyButton = config.ShowRecipesOnlyButton;
 
-            if (!showOriginalSearchToggle)
+            if (!customCategoriesEnabled)
             {
-                useOriginalSearch = false;
+                wordCategories = Array.Empty<WordCategoryDefinition>();
             }
 
-            HandbookPageDragManager.SetEnabled(capi, enableDragAndDrop);
+            onlyGridPages = showRecipesOnlyButton && config.OnlyGridPages;
+            showTutorialTab = !(customCategoriesEnabled && config.DisableTutorialTab);
+            showBlocksAndItemsTab = !(customCategoriesEnabled && config.DisableBlocksAndItemsTab);
+            showGuidesTab = !(customCategoriesEnabled && config.DisableGuidesTab);
+            showOriginalSearchToggle = !config.DisableOriginalSearchButton;
+            useOriginalSearch = !config.EnhancedSearch;
+            enableDragAndDrop = (customCategoriesEnabled || groupsEnabled) && !config.DisableDragAndDrop;
+            enableFastReopen = !config.DisableFastReopen;
+            enableSlideshowScroll = !config.DisableSlideshowScroll;
+            enableCreatedByRecipeIndex = !config.DisableCreatedByRecipeIndex;
+            enableGroupCreationHotkeys = groupsEnabled && config.EnableGroupCreationHotkeys;
+            createVariantCategories = groupsEnabled && config.CreateVariantCategories;
+            createEverythingGrouped = groupsEnabled && config.CreateEverythingGrouped;
+            hasUnseenFeatures = HandbookFeatures.HasUnseenFeatures(config);
+            // The drag manager also handles the SHIFT/CTRL-click group shortcuts, so it stays on for those.
+            // Dragging itself is only hooked up when drag and drop is on (see InitOverviewGuiPostfix).
+            HandbookPageDragManager.SetEnabled(capi, enableDragAndDrop || enableGroupCreationHotkeys);
 
             usingDefaultEnglishWordCategories = usingDefaultCategories;
 
@@ -1196,12 +1284,14 @@ namespace Enhanced_Handbook
 
         internal static void Clear()
         {
+            overviewLayoutVersion++;
             pagesByCategory.Clear();
             displayNameByCategory.Clear();
             translationKeyByCategory.Clear();
             orderedCategories.Clear();
             tabBackgroundByCategory.Clear();
             englishNormalizedTitleByPage.Clear();
+            pageSearchDataCache.Clear();
 
             gridRecipePageCodes.Clear();
             vanillaSearchExtrasByPageCode.Clear();
@@ -1735,6 +1825,8 @@ namespace Enhanced_Handbook
                 return;
             }
 
+            overviewLayoutVersion++;
+
             capi?.Logger?.Debug("[Handbook Categories] DIAG: RebuildCategories - allPages={0}, createEverythingGrouped={1}, dirty={2}, initialized={3}",
                 allPages?.Count ?? -1, createEverythingGrouped, categoriesDirty, categoriesInitialized);
 
@@ -1759,6 +1851,7 @@ namespace Enhanced_Handbook
             else
             {
                 englishNormalizedTitleByPage.Clear();
+                pageSearchDataCache.Clear();
             }
 
             var itemPagesByCode = allPages
@@ -1930,8 +2023,50 @@ namespace Enhanced_Handbook
                 RemoveCeramicGroupCategory();
             }
 
+            PruneGroupNavigationHistory();
+
             categoriesInitialized = true;
             categoriesDirty = false;
+        }
+
+        private static void PruneGroupNavigationHistory()
+        {
+            if (groupNavigationHistory.Count == 0)
+            {
+                return;
+            }
+
+            foreach (GuiDialogHandbook dialog in groupNavigationHistory.Keys.ToList())
+            {
+                if (!groupNavigationHistory.TryGetValue(dialog, out Stack<GroupNavigationState> stack) || stack == null)
+                {
+                    groupNavigationHistory.Remove(dialog);
+                    continue;
+                }
+
+                List<GroupNavigationState> kept = stack
+                    .Where(state => state != null
+                        && !string.IsNullOrEmpty(state.HiddenCategoryCode)
+                        && groupByHiddenCategoryCode.ContainsKey(state.HiddenCategoryCode))
+                    .ToList();
+
+                if (kept.Count == stack.Count)
+                {
+                    continue;
+                }
+
+                if (kept.Count == 0)
+                {
+                    groupNavigationHistory.Remove(dialog);
+                    continue;
+                }
+
+                stack.Clear();
+                for (int i = kept.Count - 1; i >= 0; i--)
+                {
+                    stack.Push(kept[i]);
+                }
+            }
         }
 
         private static void AddWordFromBuilder(StringBuilder builder, HashSet<string> words)
@@ -5375,10 +5510,10 @@ namespace Enhanced_Handbook
                     }
                 }
 
-                PageTitleData titleData = GetPageTitleData(page);
-                string normalizedTitle = titleData.NormalizedPrimaryTitle;
-                string searchableContent = GetSearchableContent(page, titleData);
-                HashSet<string> searchableWords = ExtractWords(searchableContent);
+                PageSearchData searchData = GetPageSearchData(page);
+                string normalizedTitle = searchData.NormalizedTitle;
+                string searchableContent = searchData.SearchableContent;
+                HashSet<string> searchableWords = searchData.Words;
 
                 for (int i = 0; i < wordCategories.Length; i++)
                 {
@@ -6148,6 +6283,17 @@ namespace Enhanced_Handbook
 
             lastCreatedGroupName = displayName;
 
+            // Creating a group while looking inside another group used to nest the new group
+            // inside that group (its displayCategoryCode became the group's hidden code), so it
+            // showed up "inside the last group" and nowhere else. Treat it as splitting the group
+            // instead: the new group goes into the same tab as the group being viewed.
+            if (TryGetGroupByHiddenCode(pending.DisplayCategoryCode, out GroupHandbookPage sourceGroup)
+                && TryGetGroupReturnCategory(pending.Dialog, pending.DisplayCategoryCode, out string parentCategory))
+            {
+                pending.SourceGroup = sourceGroup;
+                pending.DisplayCategoryCode = parentCategory;
+            }
+
             string normalizedName = NormalizeGroupName(displayName);
             if (string.IsNullOrEmpty(normalizedName))
             {
@@ -6186,7 +6332,66 @@ namespace Enhanced_Handbook
 
             RegisterGroupPage(groupPage);
             PersistGroupToConfig(groupPage, referencePage, assignedId);
+
+            if (pending.SourceGroup != null)
+            {
+                FinishGroupSplit(pending, groupPage);
+                return;
+            }
+
             ReplaceMembersWithGroup(pending, groupPage);
+        }
+
+        /// <summary>
+        /// Completes a group created from inside another group: moves the picked pages out of the
+        /// group being viewed, returns to that group's tab and highlights the new group there.
+        /// </summary>
+        private static void FinishGroupSplit(PendingGroupCreation pending, GroupHandbookPage targetGroup)
+        {
+            GuiDialogHandbook dialog = pending?.Dialog;
+            GroupHandbookPage sourceGroup = pending?.SourceGroup;
+            if (dialog == null || sourceGroup == null || targetGroup == null)
+            {
+                return;
+            }
+
+            if (string.Equals(dialog.currentCatgoryCode, sourceGroup.HiddenCategoryCode, StringComparison.Ordinal)
+                && !TryHandleGroupBackNavigation(dialog))
+            {
+                if (!string.IsNullOrEmpty(pending.DisplayCategoryCode))
+                {
+                    dialog.selectTab(pending.DisplayCategoryCode);
+                }
+                else
+                {
+                    dialog.currentCatgoryCode = null;
+                    dialog.FilterItems();
+                }
+            }
+
+            GuiComposer overviewGui = OverviewGuiField?.GetValue(dialog) as GuiComposer;
+            GuiElementFlatList searchList = overviewGui?.GetFlatList("stacklist");
+
+            HashSet<GuiHandbookPage> sourceMembers = sourceGroup.Members.Where(page => page != null).ToHashSet();
+            foreach (GuiHandbookPage member in (pending.Members ?? new List<GuiHandbookPage>()).Where(page => page != null).ToList())
+            {
+                if (sourceMembers.Contains(member))
+                {
+                    TryRemovePageFromGroup(dialog, overviewGui, searchList, sourceGroup, member);
+                }
+            }
+
+            dialog.FilterItems();
+
+            overviewGui = OverviewGuiField?.GetValue(dialog) as GuiComposer;
+            searchList = overviewGui?.GetFlatList("stacklist");
+            if (overviewGui != null && searchList != null)
+            {
+                CenterSearchListOnPage(overviewGui, searchList, targetGroup);
+            }
+
+            AddRowHighlight(targetGroup, CollapseHighlightColor, RowHighlightDurationMs);
+            UpdateBackButtonState(dialog);
         }
 
         private static void ReplaceMembersWithGroup(PendingGroupCreation pending, GroupHandbookPage groupPage)
@@ -6259,6 +6464,13 @@ namespace Enhanced_Handbook
                 return false;
             }
 
+            if (pending.SourceGroup != null && ReferenceEquals(existingGroup, pending.SourceGroup))
+            {
+                // The name matches the group being viewed, so the pages are already where
+                // they were asked to go. Leave everything as it is.
+                return true;
+            }
+
             List<GuiHandbookPage> filteredMembers = members
                 .Where(page => page != null)
                 .ToList();
@@ -6294,6 +6506,12 @@ namespace Enhanced_Handbook
                 }
 
                 UpdateConfigEntryMembers(existingGroup);
+            }
+
+            if (pending.SourceGroup != null)
+            {
+                FinishGroupSplit(pending, existingGroup);
+                return true;
             }
 
             ReplaceMembersWithGroup(pending, existingGroup);
@@ -6703,6 +6921,8 @@ namespace Enhanced_Handbook
                 return false;
             }
 
+            EnsureNavigationStateForCurrentGroup(dialog);
+
             if (!groupNavigationHistory.TryGetValue(dialog, out Stack<GroupNavigationState> stack) || stack == null || stack.Count == 0)
             {
                 return false;
@@ -6723,6 +6943,110 @@ namespace Enhanced_Handbook
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// When the dialog is showing a group's contents but no navigation state exists for it
+        /// (for example the history was lost, or the group was entered some other way), record
+        /// one that returns to the group's own category so Back always has somewhere to go.
+        /// </summary>
+        private static void EnsureNavigationStateForCurrentGroup(GuiDialogHandbook dialog)
+        {
+            string currentCode = dialog?.currentCatgoryCode;
+            if (string.IsNullOrEmpty(currentCode)
+                || !groupByHiddenCategoryCode.TryGetValue(currentCode, out GroupHandbookPage groupPage)
+                || groupPage == null)
+            {
+                return;
+            }
+
+            if (groupNavigationHistory.TryGetValue(dialog, out Stack<GroupNavigationState> stack)
+                && stack != null
+                && stack.Any(state => state != null && string.Equals(state.HiddenCategoryCode, currentCode, StringComparison.Ordinal)))
+            {
+                return;
+            }
+
+            string returnCategory;
+            float scrollPosition = 0f;
+            if (persistentGroupReturnByCode.TryGetValue("grpback_" + currentCode, out (string ReturnCategory, float ScrollPosition) persistentReturn))
+            {
+                returnCategory = persistentReturn.ReturnCategory;
+                scrollPosition = persistentReturn.ScrollPosition;
+            }
+            else
+            {
+                returnCategory = ResolveGroupDisplayCategoryCode(groupPage);
+            }
+
+            if (string.Equals(returnCategory, currentCode, StringComparison.Ordinal))
+            {
+                returnCategory = null;
+            }
+
+            PushGroupNavigation(dialog, currentCode, returnCategory, scrollPosition);
+        }
+
+        /// <summary>
+        /// Returns the category a group's Back button leads to, or null when the code is not a group.
+        /// </summary>
+        internal static bool TryGetGroupReturnCategory(GuiDialogHandbook dialog, string hiddenCategoryCode, out string returnCategory)
+        {
+            returnCategory = null;
+            if (string.IsNullOrEmpty(hiddenCategoryCode)
+                || !groupByHiddenCategoryCode.TryGetValue(hiddenCategoryCode, out GroupHandbookPage groupPage)
+                || groupPage == null)
+            {
+                return false;
+            }
+
+            if (persistentGroupReturnByCode.TryGetValue("grpback_" + hiddenCategoryCode, out (string ReturnCategory, float ScrollPosition) persistentReturn))
+            {
+                returnCategory = persistentReturn.ReturnCategory;
+            }
+            else
+            {
+                returnCategory = GetActiveGroupDisplayCategory(dialog, hiddenCategoryCode) ?? ResolveGroupDisplayCategoryCode(groupPage);
+            }
+
+            // Follow nested (legacy) groups up to a real tab.
+            int guard = 0;
+            while (!string.IsNullOrEmpty(returnCategory)
+                && groupByHiddenCategoryCode.TryGetValue(returnCategory, out GroupHandbookPage parent)
+                && parent != null
+                && guard++ < 8)
+            {
+                returnCategory = ResolveGroupDisplayCategoryCode(parent);
+            }
+
+            return true;
+        }
+
+        internal static bool IsGroupHiddenCategory(string categoryCode)
+        {
+            return !string.IsNullOrEmpty(categoryCode) && groupByHiddenCategoryCode.ContainsKey(categoryCode);
+        }
+
+        internal static void RestoreGroupView(GuiDialogHandbook dialog, string hiddenCategoryCode)
+        {
+            if (dialog == null || !IsGroupHiddenCategory(hiddenCategoryCode))
+            {
+                return;
+            }
+
+            if (string.Equals(dialog.currentCatgoryCode, hiddenCategoryCode, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            if (TryGetGroupReturnCategory(dialog, hiddenCategoryCode, out string returnCategory) && !string.IsNullOrEmpty(returnCategory))
+            {
+                EnsureActiveTabMatchesCategory(dialog, returnCategory);
+            }
+
+            dialog.currentCatgoryCode = hiddenCategoryCode;
+            dialog.FilterItems();
+            UpdateBackButtonState(dialog);
         }
 
         private static bool HasBrowseHistory(GuiDialogHandbook dialog)
@@ -7758,8 +8082,15 @@ namespace Enhanced_Handbook
                 return null;
             }
 
+            GuiHandbookItemStackPage page;
+            string providerPageCode = AttributeRenderingLibraryCompat.GetProviderPageCode(output);
+            if (providerPageCode != null && itemPagesByCode.TryGetValue(providerPageCode, out page))
+            {
+                return page;
+            }
+
             string pageCode = GuiHandbookItemStackPage.PageCodeForStack(output);
-            if (itemPagesByCode.TryGetValue(pageCode, out GuiHandbookItemStackPage page))
+            if (itemPagesByCode.TryGetValue(pageCode, out page))
             {
                 return page;
             }
@@ -7785,10 +8116,10 @@ namespace Enhanced_Handbook
                 return true;
             }
 
-            PageTitleData titleData = GetPageTitleData(page);
-            string normalizedTitle = titleData.NormalizedPrimaryTitle;
-            string searchableContent = GetSearchableContent(page, titleData);
-            HashSet<string> searchableWords = ExtractWords(searchableContent);
+            PageSearchData searchData = GetPageSearchData(page);
+            string normalizedTitle = searchData.NormalizedTitle;
+            string searchableContent = searchData.SearchableContent;
+            HashSet<string> searchableWords = searchData.Words;
 
             float bestWeight = 0f;
 
@@ -8283,6 +8614,51 @@ namespace Enhanced_Handbook
             return content;
         }
 
+        private static PageSearchData GetPageSearchData(GuiHandbookPage page)
+        {
+            if (page == null)
+            {
+                return BuildPageSearchData(null);
+            }
+
+            // Group pages can be renamed or gain/lose members at any time, so never cache them.
+            if (page is GroupHandbookPage)
+            {
+                return BuildPageSearchData(page);
+            }
+
+            return pageSearchDataCache.GetOrAdd(page, BuildPageSearchData);
+        }
+
+        private static PageSearchData BuildPageSearchData(GuiHandbookPage page)
+        {
+            if (page == null)
+            {
+                return new PageSearchData(string.Empty, string.Empty, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+            }
+
+            PageTitleData titleData = GetPageTitleData(page);
+            string searchableContent = GetSearchableContent(page, titleData) ?? string.Empty;
+            return new PageSearchData(titleData.NormalizedPrimaryTitle, searchableContent, ExtractWords(searchableContent));
+        }
+
+        private sealed class PageSearchData
+        {
+            internal PageSearchData(string normalizedTitle, string searchableContent, HashSet<string> words)
+            {
+                NormalizedTitle = normalizedTitle ?? string.Empty;
+                SearchableContent = searchableContent ?? string.Empty;
+                Words = words;
+            }
+
+            internal string NormalizedTitle { get; }
+
+            internal string SearchableContent { get; }
+
+            // Shared between searches: callers must treat it as read-only.
+            internal HashSet<string> Words { get; }
+        }
+
         private static PageTitleData GetPageTitleData(GuiHandbookPage page)
         {
             string localizedTitle = GetNormalizedTitle(page);
@@ -8358,6 +8734,7 @@ namespace Enhanced_Handbook
         private static void PopulateEnglishTitleCache(IEnumerable<GuiHandbookPage> pages)
         {
             englishNormalizedTitleByPage.Clear();
+            pageSearchDataCache.Clear();
 
             if (pages == null)
             {
@@ -8402,6 +8779,9 @@ namespace Enhanced_Handbook
                         Lang.ChangeLanguage(EnglishLocaleCode);
                     }
                 }
+
+                // Titles may have been read in English while the locale was switched.
+                pageSearchDataCache.Clear();
             }
         }
 
@@ -9130,6 +9510,15 @@ namespace Enhanced_Handbook
             ApplyCreateButtonEnabledState(button);
         }
 
+        /// <summary>Stops tracking the Create Category button when the Custom tabs feature is off.</summary>
+        internal static void ForgetCreateButton()
+        {
+            trackedCreateButtonComposer = null;
+            trackedCreateButton = null;
+            trackedCloseButton = null;
+            trackedHandbookDialog = null;
+        }
+
         internal static void SetCreateCategoryPromptOpen(bool isOpen)
         {
             if (createCategoryPromptOpen == isOpen)
@@ -9515,7 +9904,8 @@ namespace Enhanced_Handbook
                 return false;
             }
 
-            int hashIndex = searchText.IndexOf('#');
+            // "#name" creates or updates a category, which is part of the Custom tabs feature.
+            int hashIndex = customCategoriesEnabled ? searchText.IndexOf('#') : -1;
             if (hashIndex < 0)
             {
                 beforeHash = searchText;
@@ -10555,9 +10945,13 @@ namespace Enhanced_Handbook
             groupByHiddenCategoryCode.Clear();
             groupPagesByDisplayCategory.Clear();
             pendingGroupCreations.Clear();
-            groupNavigationHistory.Clear();
+            // Group navigation history is intentionally kept here. Categories are rebuilt
+            // after every drag-and-drop or config save, and clearing the history then left
+            // the player stranded inside a group with a dead Back button. Stale entries are
+            // pruned in PruneGroupNavigationHistory once the groups have been re-registered.
 
-            if (groupConfig?.Groups == null || groupConfig.Groups.Count == 0 || allPages == null || allPages.Count == 0)
+            // With the Groups feature switched off, saved groups stay in the config but aren't shown.
+            if (!groupsEnabled || groupConfig?.Groups == null || groupConfig.Groups.Count == 0 || allPages == null || allPages.Count == 0)
             {
                 ResetNextGroupIdFromConfig();
                 return;

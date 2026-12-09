@@ -16,8 +16,38 @@ namespace Enhanced_Handbook
         private bool createVariantCategoriesSpecified;
         private bool createEverythingGroupedSpecified;
 
+        /// <summary>
+        /// Version of the settings layout. 2 = "unintrusive" layout from 2.0.0: optional features are
+        /// off by default and are switched on from the in-game Enhanced Handbook panel.
+        /// Missing (0) means the file was written by 1.x and is migrated so nothing changes for that player.
+        /// </summary>
+        internal const int CurrentConfigVersion = 2;
+
         [JsonIgnore]
         internal bool NeedsSaveAfterMigration { get; private set; }
+
+        [JsonProperty("configVersion")]
+        public int ConfigVersion { get; set; }
+
+        /// <summary>Custom category tabs, the Create Category button and the #name search command.</summary>
+        [JsonProperty("enableCustomCategories")]
+        public bool EnableCustomCategories { get; set; }
+
+        /// <summary>Item groups (Everything (Groups) tab, variant tabs, shift/ctrl-click grouping).</summary>
+        [JsonProperty("enableGroups")]
+        public bool EnableGroups { get; set; }
+
+        /// <summary>Shows the "Recipes Only" filter button at the top of the handbook.</summary>
+        [JsonProperty("showRecipesOnlyButton")]
+        public bool ShowRecipesOnlyButton { get; set; }
+
+        /// <summary>Smarter search ranking and search operators. False uses the game's own search.</summary>
+        [JsonProperty("enhancedSearch")]
+        public bool EnhancedSearch { get; set; } = true;
+
+        /// <summary>Feature ids the player has already seen in the Enhanced Handbook panel. Drives the "new" marker.</summary>
+        [JsonProperty("seenFeatures")]
+        public List<string> SeenFeatures { get; set; } = new();
 
         [JsonProperty("onlyGridPages")]
         public bool OnlyGridPages { get; set; } = false;
@@ -36,6 +66,18 @@ namespace Enhanced_Handbook
 
         [JsonProperty("disableDragAndDrop")]
         public bool DisableDragAndDrop { get; set; }
+
+        /// <summary>Rebuild the handbook overview every time it opens instead of reusing it.</summary>
+        [JsonProperty("disableFastReopen")]
+        public bool DisableFastReopen { get; set; }
+
+        /// <summary>Turn off mouse wheel cycling of recipe and ingredient slideshows on handbook pages.</summary>
+        [JsonProperty("disableSlideshowScroll")]
+        public bool DisableSlideshowScroll { get; set; }
+
+        /// <summary>Turn off the grid recipe index used to build "Created by" sections faster.</summary>
+        [JsonProperty("disableCreatedByRecipeIndex")]
+        public bool DisableCreatedByRecipeIndex { get; set; }
 
         [JsonProperty("enableGroupCreationHotkeys")]
         public bool EnableGroupCreationHotkeys
@@ -88,6 +130,8 @@ namespace Enhanced_Handbook
         private void OnDeserialized(StreamingContext context)
         {
             Categories ??= new List<HandbookCategoryConfigEntry>();
+            SeenFeatures ??= new List<string>();
+            MigrateToUnintrusiveLayout();
 
             bool isLegacyPre180Config = !enableGroupCreationHotkeysSpecified
                 && !hasSeenSetupMessageSpecified
@@ -129,20 +173,54 @@ namespace Enhanced_Handbook
             }
         }
 
+        /// <summary>
+        /// A 1.x config already had every feature switched on. Keep that player's handbook exactly as it was:
+        /// turn on the features they were using, and leave the newer opt-in features off.
+        /// </summary>
+        private void MigrateToUnintrusiveLayout()
+        {
+            if (ConfigVersion >= CurrentConfigVersion)
+            {
+                return;
+            }
+
+            if (ConfigVersion <= 0)
+            {
+                EnableCustomCategories = true;
+                EnableGroups = true;
+                ShowRecipesOnlyButton = true;
+                EnhancedSearch = true;
+                DisableSlideshowScroll = true;
+            }
+
+            ConfigVersion = CurrentConfigVersion;
+            NeedsSaveAfterMigration = true;
+        }
+
+        /// <summary>
+        /// Fresh install: the handbook looks and behaves like vanilla, plus pure improvements
+        /// (smarter search, speed, stability). Everything else is opt-in from the in-game panel.
+        /// </summary>
         internal static HandbookCategoriesConfig CreateDefault()
         {
             return new HandbookCategoriesConfig
             {
+                ConfigVersion = CurrentConfigVersion,
+                EnableCustomCategories = false,
+                EnableGroups = false,
+                ShowRecipesOnlyButton = false,
+                EnhancedSearch = true,
+                DisableSlideshowScroll = true,
                 OnlyGridPages = false,
-                DisableTutorialTab = true,
-                DisableBlocksAndItemsTab = true,
-                DisableGuidesTab = true,
+                DisableTutorialTab = false,
+                DisableBlocksAndItemsTab = false,
+                DisableGuidesTab = false,
                 DisableOriginalSearchButton = true,
                 DisableDragAndDrop = false,
                 EnableGroupCreationHotkeys = true,
                 CreateVariantCategories = false,
                 CreateEverythingGrouped = true,
-                HasSeenSetupMessage = false,
+                HasSeenSetupMessage = true,
                 Categories = new List<HandbookCategoryConfigEntry>
                 {
                     new HandbookCategoryConfigEntry

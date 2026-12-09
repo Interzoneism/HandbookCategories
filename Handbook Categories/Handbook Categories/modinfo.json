@@ -5,8 +5,8 @@
   "authors": [
     "Interzoneism"
   ],
-  "description": "Adds category tabs to the handbook and improves search",
-  "version": "1.8.2",
+  "description": "A smarter, faster handbook. Optional custom tabs, item groups and more, switched on from the Customize button in the handbook.",
+  "version": "2.0.0",
   "side": "Client",
   "dependencies": {
     "game": "1.22.0"

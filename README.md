@@ -12,16 +12,20 @@ A [Vintage Story](https://www.vintagestory.at/) client-side mod that replaces th
 
 ## Features
 
-- **Custom category tabs** — create as many handbook tabs as you like, each with its own name and colour.
-- **Keyword-based filtering** — each category matches handbook entries by body text keywords and/or page title keywords, with support for forbidden-word exclusions.
-- **Variant categories** — optionally auto-generate sub-categories for item variants (e.g. by material).
-- **"Everything grouped"** — optional single group page that aggregates all entries in a category.
-- **Drag-and-drop reordering** — drag items between categories or reorder pages within a category.
-- **Hide built-in tabs** — individually hide the Tutorial, Blocks & Items, and Guides tabs.
-- **Hide the original search button** — keep the UI clean if you prefer the category workflow.
-- **In-game setup dialog** — open with `.setupbook` for a point-and-click configuration experience.
-- **Chat commands** — full command-line control for power users (see below).
-- **Config persistence** — everything is saved to `EnhancedHandbook.json` in your mod config folder.
+Enhanced Handbook is built to be the handbook mod you add to any playthrough without thinking about it. Out of the box the handbook looks and works like vanilla, only better. Everything else is one click away.
+
+### On by default (pure improvements)
+
+- **Smarter search**: best matches first, plus optional operators (`+word`, `!word`, `=code`, `%code`, `?word`).
+- **Faster handbook**: instant reopen and much faster "Created by" lists (skipped when BetterHandbook is installed).
+- **Stability fixes**: a broken patch or search error falls back to vanilla instead of breaking the handbook.
+
+### Optional (switch on in game)
+
+- **Your own tabs**: coloured category tabs, drag and drop, the Create Category button, `#name` search, ready-made tabs, and hiding the vanilla tabs.
+- **Item groups**: fold variants into one row, SHIFT/CTRL-click grouping, the Everything (Groups) tab, and wood/stone/ceramic variant tabs.
+- **Recipes Only filter**: a button that lists only grid-craftable items.
+- **Mouse wheel recipe browsing**: scroll over a cycling recipe or ingredient to step through it.
 
 ---
 
@@ -29,7 +33,7 @@ A [Vintage Story](https://www.vintagestory.at/) client-side mod that replaces th
 
 1. Download the latest `.zip` release from the [Releases](../../releases) page.
 2. Place it in your Vintage Story `Mods/` folder.
-3. Launch the game. On first load you will see a chat message welcoming you and pointing you to `.setupbook`.
+3. Launch the game. Nothing pops up and no chat message is sent.
 
 > **Client-side only.** This mod does not need to be installed on the server.
 
@@ -37,11 +41,15 @@ A [Vintage Story](https://www.vintagestory.at/) client-side mod that replaces th
 
 ## Getting Started
 
-Type `.setupbook` in the chat (the in-game chat, not the server console) to open the configuration dialog. From there you can:
+Open the handbook. Next to the **Back** button there is a small **Customize** button. While there are optional features you haven't looked at, it is gold with a dot. Click it (or type `.setupbook` in chat) to open the Enhanced Handbook panel:
 
-- Toggle which built-in tabs to hide.
-- Enable or disable drag-and-drop.
-- Load a set of default categories (Tools, Weapons, Armor, Clothes, Food, Building, and more).
+- Every feature has one switch and a one-line explanation. Hover it for details.
+- Features with sub-settings get an **Options** button that opens them in place.
+- Changes apply immediately, with no restart.
+- **Recommended settings** puts every switch back to the defaults without touching your tabs or groups.
+- **Tips** opens the Enhanced Handbook page in the handbook's Guides tab.
+
+Updating from 1.x keeps your handbook exactly as it was: the features you were using are switched on for you.
 
 ---
 
@@ -51,7 +59,7 @@ All commands are prefixed with `.` (dot) in the in-game chat.
 
 | Command | Description |
 |---|---|
-| `.setupbook` | Opens the setup/configuration dialog. |
+| `.setupbook` | Opens the Enhanced Handbook panel (same as the Customize button). |
 | `.categorymod <category> <words…>` | Adds match or forbidden words to a category (creates the category if it doesn't exist). |
 | `.categorymoddelete <category>` | Deletes a category, or pass `all` to clear all custom categories. |
 | `.categorymodsave <category>` | Copies a ready-to-paste `.categorymod` command for the named category to your clipboard. |
@@ -79,15 +87,25 @@ Key fields:
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `onlyGridPages` | bool | `false` | Show only grid-style pages. |
-| `disableTutorialTab` | bool | `true` | Hide the Tutorial tab. |
-| `disableBlocksAndItemsTab` | bool | `true` | Hide the Blocks & Items tab. |
-| `disableGuidesTab` | bool | `true` | Hide the Guides tab. |
-| `disableOriginalSearchButton` | bool | `true` | Hide the original search button. |
-| `disableDragAndDrop` | bool | `false` | Disable drag-and-drop reordering. |
-| `createVariantCategories` | bool | `false` | Auto-create variant sub-categories. |
-| `createEverythingGrouped` | bool | `true` | Add a grouped "all items" page per category. |
+| `configVersion` | int | `2` | Settings layout version. A file without it is treated as 1.x and migrated. |
+| `enhancedSearch` | bool | `true` | Smarter search. `false` uses the vanilla search. |
+| `disableFastReopen` | bool | `false` | Rebuild the handbook every time it opens. |
+| `disableCreatedByRecipeIndex` | bool | `false` | Turn off the faster "Created by" lists. |
+| `enableCustomCategories` | bool | `false` | Custom category tabs and everything that goes with them. |
+| `disableDragAndDrop` | bool | `false` | Turn off drag and drop (when tabs or groups are on). |
+| `disableTutorialTab` / `disableBlocksAndItemsTab` / `disableGuidesTab` | bool | `false` | Hide vanilla tabs (only while custom tabs are on). |
+| `enableGroups` | bool | `false` | Item groups and everything that goes with them. |
+| `enableGroupCreationHotkeys` | bool | `true` | SHIFT/CTRL-click group creation (when groups are on). |
+| `createEverythingGrouped` | bool | `true` | Everything (Groups) tab (when groups are on). |
+| `createVariantCategories` | bool | `false` | Wood/Stone/Ceramic variant tabs (when groups are on). |
+| `showRecipesOnlyButton` | bool | `false` | Show the Recipes Only button. |
+| `onlyGridPages` | bool | `false` | State of the Recipes Only button. |
+| `disableOriginalSearchButton` | bool | `true` | Hide the "Orig. Search" quick toggle. |
+| `disableSlideshowScroll` | bool | `true` | Mouse wheel recipe browsing off. |
+| `seenFeatures` | array | `[]` | Optional features already seen in the panel (drives the gold dot). |
 | `categories` | array | `[Bookmarks]` | List of category definitions. |
+
+Turning a feature off never deletes its data: your tabs and groups come back when you switch it on again.
 
 Each category entry supports `name`, `matchWords`, `matchTitleWords`, `forbiddenWords`, `forbiddenTitleWords`, and `tabBackgroundColor` (hex string).
 
@@ -114,6 +132,15 @@ dotnet test --nologo --verbosity=minimal
 - **Vintage Story**: 1.22.6
 - **Side**: Client only
 - **Dependencies**: [HarmonyLib](https://github.com/pardeike/Harmony) (bundled)
+
+### BetterHandbook
+
+Enhanced Handbook detects [BetterHandbook](https://github.com/Garward/VintageStoryModding/tree/main/BetterHandbook) automatically and switches to a compatibility mode (look for `BetterHandbook detected` in `client-main.log`). No configuration is needed:
+
+- Enhanced Handbook filters its own category tabs, groups and the Everything tab.
+- BetterHandbook keeps its Mods and Bookmarks tabs, detail page buttons (Uses, Auto Fill, Bookmark, Lock), recipe overlays, slideshow scrolling, and its cached/lazy filtering and variant grouping for vanilla tabs when Enhanced Handbook's original search mode hands those tabs back.
+
+If a future BetterHandbook update renames its internals, Enhanced Handbook logs a warning. In that case, set `EnableHandbookPerformanceOptimizations` and `EnableVariantGrouping` to `false` in `ModConfig/betterhandbook.json` as a workaround.
 
 ---
 
