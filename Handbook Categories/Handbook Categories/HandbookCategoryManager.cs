@@ -843,9 +843,15 @@ namespace Enhanced_Handbook
 
             internal int InsertIndex { get; }
 
-            internal string DisplayCategoryCode { get; }
+            internal string DisplayCategoryCode { get; set; }
 
             internal GuiHandbookPage SelectedPage { get; }
+
+            /// <summary>
+            /// The group whose contents were on screen when the new group was requested, if any.
+            /// The picked pages are moved out of it and the new group is placed next to it.
+            /// </summary>
+            internal GroupHandbookPage SourceGroup { get; set; }
         }
 
         private readonly struct WeightedHandbookPage
@@ -1930,8 +1936,50 @@ namespace Enhanced_Handbook
                 RemoveCeramicGroupCategory();
             }
 
+            PruneGroupNavigationHistory();
+
             categoriesInitialized = true;
             categoriesDirty = false;
+        }
+
+        private static void PruneGroupNavigationHistory()
+        {
+            if (groupNavigationHistory.Count == 0)
+            {
+                return;
+            }
+
+            foreach (GuiDialogHandbook dialog in groupNavigationHistory.Keys.ToList())
+            {
+                if (!groupNavigationHistory.TryGetValue(dialog, out Stack<GroupNavigationState> stack) || stack == null)
+                {
+                    groupNavigationHistory.Remove(dialog);
+                    continue;
+                }
+
+                List<GroupNavigationState> kept = stack
+                    .Where(state => state != null
+                        && !string.IsNullOrEmpty(state.HiddenCategoryCode)
+                        && groupByHiddenCategoryCode.ContainsKey(state.HiddenCategoryCode))
+                    .ToList();
+
+                if (kept.Count == stack.Count)
+                {
+                    continue;
+                }
+
+                if (kept.Count == 0)
+                {
+                    groupNavigationHistory.Remove(dialog);
+                    continue;
+                }
+
+                stack.Clear();
+                for (int i = kept.Count - 1; i >= 0; i--)
+                {
+                    stack.Push(kept[i]);
+                }
+            }
         }
 
         private static void AddWordFromBuilder(StringBuilder builder, HashSet<string> words)
@@ -6148,6 +6196,17 @@ namespace Enhanced_Handbook
 
             lastCreatedGroupName = displayName;
 
+            // Creating a group while looking inside another group used to nest the new group
+            // inside that group (its displayCategoryCode became the group's hidden code), so it
+            // showed up "inside the last group" and nowhere else. Treat it as splitting the group
+            // instead: the new group goes into the same tab as the group being viewed.
+            if (TryGetGroupByHiddenCode(pending.DisplayCategoryCode, out GroupHandbookPage sourceGroup)
+                && TryGetGroupReturnCategory(pending.Dialog, pending.DisplayCategoryCode, out string parentCategory))
+            {
+                pending.SourceGroup = sourceGroup;
+                pending.DisplayCategoryCode = parentCategory;
+            }
+
             string normalizedName = NormalizeGroupName(displayName);
             if (string.IsNullOrEmpty(normalizedName))
             {
@@ -6186,7 +6245,66 @@ namespace Enhanced_Handbook
 
             RegisterGroupPage(groupPage);
             PersistGroupToConfig(groupPage, referencePage, assignedId);
+
+            if (pending.SourceGroup != null)
+            {
+                FinishGroupSplit(pending, groupPage);
+                return;
+            }
+
             ReplaceMembersWithGroup(pending, groupPage);
+        }
+
+        /// <summary>
+        /// Completes a group created from inside another group: moves the picked pages out of the
+        /// group being viewed, returns to that group's tab and highlights the new group there.
+        /// </summary>
+        private static void FinishGroupSplit(PendingGroupCreation pending, GroupHandbookPage targetGroup)
+        {
+            GuiDialogHandbook dialog = pending?.Dialog;
+            GroupHandbookPage sourceGroup = pending?.SourceGroup;
+            if (dialog == null || sourceGroup == null || targetGroup == null)
+            {
+                return;
+            }
+
+            if (string.Equals(dialog.currentCatgoryCode, sourceGroup.HiddenCategoryCode, StringComparison.Ordinal)
+                && !TryHandleGroupBackNavigation(dialog))
+            {
+                if (!string.IsNullOrEmpty(pending.DisplayCategoryCode))
+                {
+                    dialog.selectTab(pending.DisplayCategoryCode);
+                }
+                else
+                {
+                    dialog.currentCatgoryCode = null;
+                    dialog.FilterItems();
+                }
+            }
+
+            GuiComposer overviewGui = OverviewGuiField?.GetValue(dialog) as GuiComposer;
+            GuiElementFlatList searchList = overviewGui?.GetFlatList("stacklist");
+
+            HashSet<GuiHandbookPage> sourceMembers = sourceGroup.Members.Where(page => page != null).ToHashSet();
+            foreach (GuiHandbookPage member in (pending.Members ?? new List<GuiHandbookPage>()).Where(page => page != null).ToList())
+            {
+                if (sourceMembers.Contains(member))
+                {
+                    TryRemovePageFromGroup(dialog, overviewGui, searchList, sourceGroup, member);
+                }
+            }
+
+            dialog.FilterItems();
+
+            overviewGui = OverviewGuiField?.GetValue(dialog) as GuiComposer;
+            searchList = overviewGui?.GetFlatList("stacklist");
+            if (overviewGui != null && searchList != null)
+            {
+                CenterSearchListOnPage(overviewGui, searchList, targetGroup);
+            }
+
+            AddRowHighlight(targetGroup, CollapseHighlightColor, RowHighlightDurationMs);
+            UpdateBackButtonState(dialog);
         }
 
         private static void ReplaceMembersWithGroup(PendingGroupCreation pending, GroupHandbookPage groupPage)
@@ -6259,6 +6377,13 @@ namespace Enhanced_Handbook
                 return false;
             }
 
+            if (pending.SourceGroup != null && ReferenceEquals(existingGroup, pending.SourceGroup))
+            {
+                // The name matches the group being viewed, so the pages are already where
+                // they were asked to go. Leave everything as it is.
+                return true;
+            }
+
             List<GuiHandbookPage> filteredMembers = members
                 .Where(page => page != null)
                 .ToList();
@@ -6294,6 +6419,12 @@ namespace Enhanced_Handbook
                 }
 
                 UpdateConfigEntryMembers(existingGroup);
+            }
+
+            if (pending.SourceGroup != null)
+            {
+                FinishGroupSplit(pending, existingGroup);
+                return true;
             }
 
             ReplaceMembersWithGroup(pending, existingGroup);
@@ -6703,6 +6834,8 @@ namespace Enhanced_Handbook
                 return false;
             }
 
+            EnsureNavigationStateForCurrentGroup(dialog);
+
             if (!groupNavigationHistory.TryGetValue(dialog, out Stack<GroupNavigationState> stack) || stack == null || stack.Count == 0)
             {
                 return false;
@@ -6723,6 +6856,110 @@ namespace Enhanced_Handbook
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// When the dialog is showing a group's contents but no navigation state exists for it
+        /// (for example the history was lost, or the group was entered some other way), record
+        /// one that returns to the group's own category so Back always has somewhere to go.
+        /// </summary>
+        private static void EnsureNavigationStateForCurrentGroup(GuiDialogHandbook dialog)
+        {
+            string currentCode = dialog?.currentCatgoryCode;
+            if (string.IsNullOrEmpty(currentCode)
+                || !groupByHiddenCategoryCode.TryGetValue(currentCode, out GroupHandbookPage groupPage)
+                || groupPage == null)
+            {
+                return;
+            }
+
+            if (groupNavigationHistory.TryGetValue(dialog, out Stack<GroupNavigationState> stack)
+                && stack != null
+                && stack.Any(state => state != null && string.Equals(state.HiddenCategoryCode, currentCode, StringComparison.Ordinal)))
+            {
+                return;
+            }
+
+            string returnCategory;
+            float scrollPosition = 0f;
+            if (persistentGroupReturnByCode.TryGetValue("grpback_" + currentCode, out (string ReturnCategory, float ScrollPosition) persistentReturn))
+            {
+                returnCategory = persistentReturn.ReturnCategory;
+                scrollPosition = persistentReturn.ScrollPosition;
+            }
+            else
+            {
+                returnCategory = ResolveGroupDisplayCategoryCode(groupPage);
+            }
+
+            if (string.Equals(returnCategory, currentCode, StringComparison.Ordinal))
+            {
+                returnCategory = null;
+            }
+
+            PushGroupNavigation(dialog, currentCode, returnCategory, scrollPosition);
+        }
+
+        /// <summary>
+        /// Returns the category a group's Back button leads to, or null when the code is not a group.
+        /// </summary>
+        internal static bool TryGetGroupReturnCategory(GuiDialogHandbook dialog, string hiddenCategoryCode, out string returnCategory)
+        {
+            returnCategory = null;
+            if (string.IsNullOrEmpty(hiddenCategoryCode)
+                || !groupByHiddenCategoryCode.TryGetValue(hiddenCategoryCode, out GroupHandbookPage groupPage)
+                || groupPage == null)
+            {
+                return false;
+            }
+
+            if (persistentGroupReturnByCode.TryGetValue("grpback_" + hiddenCategoryCode, out (string ReturnCategory, float ScrollPosition) persistentReturn))
+            {
+                returnCategory = persistentReturn.ReturnCategory;
+            }
+            else
+            {
+                returnCategory = GetActiveGroupDisplayCategory(dialog, hiddenCategoryCode) ?? ResolveGroupDisplayCategoryCode(groupPage);
+            }
+
+            // Follow nested (legacy) groups up to a real tab.
+            int guard = 0;
+            while (!string.IsNullOrEmpty(returnCategory)
+                && groupByHiddenCategoryCode.TryGetValue(returnCategory, out GroupHandbookPage parent)
+                && parent != null
+                && guard++ < 8)
+            {
+                returnCategory = ResolveGroupDisplayCategoryCode(parent);
+            }
+
+            return true;
+        }
+
+        internal static bool IsGroupHiddenCategory(string categoryCode)
+        {
+            return !string.IsNullOrEmpty(categoryCode) && groupByHiddenCategoryCode.ContainsKey(categoryCode);
+        }
+
+        internal static void RestoreGroupView(GuiDialogHandbook dialog, string hiddenCategoryCode)
+        {
+            if (dialog == null || !IsGroupHiddenCategory(hiddenCategoryCode))
+            {
+                return;
+            }
+
+            if (string.Equals(dialog.currentCatgoryCode, hiddenCategoryCode, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            if (TryGetGroupReturnCategory(dialog, hiddenCategoryCode, out string returnCategory) && !string.IsNullOrEmpty(returnCategory))
+            {
+                EnsureActiveTabMatchesCategory(dialog, returnCategory);
+            }
+
+            dialog.currentCatgoryCode = hiddenCategoryCode;
+            dialog.FilterItems();
+            UpdateBackButtonState(dialog);
         }
 
         private static bool HasBrowseHistory(GuiDialogHandbook dialog)
@@ -10555,7 +10792,10 @@ namespace Enhanced_Handbook
             groupByHiddenCategoryCode.Clear();
             groupPagesByDisplayCategory.Clear();
             pendingGroupCreations.Clear();
-            groupNavigationHistory.Clear();
+            // Group navigation history is intentionally kept here. Categories are rebuilt
+            // after every drag-and-drop or config save, and clearing the history then left
+            // the player stranded inside a group with a dead Back button. Stale entries are
+            // pruned in PruneGroupNavigationHistory once the groups have been re-registered.
 
             if (groupConfig?.Groups == null || groupConfig.Groups.Count == 0 || allPages == null || allPages.Count == 0)
             {
