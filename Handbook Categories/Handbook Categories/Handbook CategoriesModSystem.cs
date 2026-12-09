@@ -2263,6 +2263,13 @@ namespace Enhanced_Handbook
 
             string searchText = CaptureActiveSearchText(instance);
 
+            // Remember whether the player is looking at a group's contents. Rebuilding the
+            // overview resets currentCatgoryCode to a real tab, which used to drop the player
+            // out of the group's navigation and left the Back button doing nothing.
+            string activeGroupCode = HandbookCategoryManager.IsGroupHiddenCategory(instance.currentCatgoryCode)
+                ? instance.currentCatgoryCode
+                : null;
+
             if (AllPagesField?.GetValue(instance) is List<GuiHandbookPage> pages)
             {
                 HandbookCategoryManager.RebuildCategories(pages);
@@ -2290,6 +2297,11 @@ namespace Enhanced_Handbook
             }
 
             RefreshActiveTab(instance, clearSearch: false, searchTextToRestore: searchText);
+
+            if (activeGroupCode != null)
+            {
+                HandbookCategoryManager.RestoreGroupView(instance, activeGroupCode);
+            }
         }
 
         private static void ClearInvalidBrowseHistory(GuiDialogHandbook dialog)
@@ -2484,6 +2496,35 @@ namespace Enhanced_Handbook
                 ReindexTabs(tabs);
                 EnsureValidSelection(__instance, tabs, ref curTab);
                 __result = tabs.ToArray();
+            }
+
+            SelectGroupParentTab(__instance, tabs, ref curTab);
+        }
+
+        /// <summary>
+        /// While a group's contents are shown, currentCatgoryCode is the group's hidden code,
+        /// which has no tab. Highlight the tab the group lives in instead of falling back to
+        /// the first/"Everything" tab.
+        /// </summary>
+        private static void SelectGroupParentTab(GuiDialogSurvivalHandbook instance, List<GuiTab> tabs, ref int curTab)
+        {
+            if (instance == null || tabs == null || tabs.Count == 0)
+            {
+                return;
+            }
+
+            if (!HandbookCategoryManager.TryGetGroupReturnCategory(instance, instance.currentCatgoryCode, out string parentCategory))
+            {
+                return;
+            }
+
+            for (int i = 0; i < tabs.Count; i++)
+            {
+                if (tabs[i] is HandbookTab tab && string.Equals(tab.CategoryCode, parentCategory, StringComparison.OrdinalIgnoreCase))
+                {
+                    curTab = i;
+                    return;
+                }
             }
         }
 
