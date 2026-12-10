@@ -302,7 +302,8 @@ namespace Enhanced_Handbook
                 List<GuiHandbookItemStackPage> members,
                 int sortHint,
                 string hiddenCodePrefix,
-                string pageCodePrefix)
+                string pageCodePrefix,
+                string stableKey = null)
             {
                 DisplayName = string.IsNullOrWhiteSpace(displayName) ? DefaultGroupName : displayName;
                 SanitizedName = string.IsNullOrWhiteSpace(sanitizedName) ? DefaultGroupName.ToLowerInvariant() : sanitizedName;
@@ -310,6 +311,7 @@ namespace Enhanced_Handbook
                 SortHint = sortHint;
                 HiddenCodePrefix = hiddenCodePrefix;
                 PageCodePrefix = pageCodePrefix;
+                StableKey = stableKey;
             }
 
             internal string DisplayName { get; }
@@ -323,6 +325,8 @@ namespace Enhanced_Handbook
             internal string HiddenCodePrefix { get; }
 
             internal string PageCodePrefix { get; }
+
+            internal string StableKey { get; }
         }
 
         private static void UpdateWoodVariantPageVisibility(IEnumerable<GuiHandbookPage> pages)
@@ -2973,7 +2977,9 @@ namespace Enhanced_Handbook
                 .Where(info => info != null && info.Members != null && info.Members.Count > 0)
                 .OrderBy(info => info.DisplayName, StringComparer.OrdinalIgnoreCase))
             {
-                string sanitized = string.IsNullOrEmpty(info.SanitizedName)
+                string sanitized = !string.IsNullOrWhiteSpace(info.StableKey)
+                    ? info.StableKey
+                    : string.IsNullOrEmpty(info.SanitizedName)
                     ? DefaultGroupName.ToLowerInvariant()
                     : info.SanitizedName;
 

@@ -44,6 +44,80 @@ public sealed class HandbookCategoryManagerGroupTests
     }
 
     [Fact]
+    public void MultiPatternFamiliesIgnoreDeclarationOrder()
+    {
+        IList groups = CollectDefaultHandbookGroups(
+            CreateItemPage("vegetable-carrot", "Carrot", new[] { "vegetable-*", "legume-*", "rawcassava-*" }, 0),
+            CreateItemPage("vegetable-onion", "Onion", new[] { "vegetable-*", "legume-*", "rawcassava-*" }, 1),
+            CreateItemPage("legume-soybean", "Soybean", new[] { "legume-*", "vegetable-*", "rawcassava-*" }, 2),
+            CreateItemPage("rawcassava-normal", "Raw cassava", new[] { "rawcassava-*", "legume-*", "vegetable-*" }, 3));
+
+        object group = Assert.Single(groups.Cast<object>());
+        Assert.Equal(4, ReadProperty<IList>(group, "Members").Count);
+        Assert.Equal("Vegetable", ReadProperty<string>(group, "DisplayName"));
+    }
+
+    [Fact]
+    public void AttributeAwareGroupingUsesEffectiveGroupingCode()
+    {
+        var item = new TestGroupingItem { Code = new AssetLocation("game", "shield-crude") };
+        item.Attributes = JsonObject.FromJson("{\"handbook\":{\"groupBy\":[\"shield-*\"]}}");
+        GuiHandbookItemStackPage red = CreatePage(new ItemStack(item), "Crude shield", 0);
+        red.Stack.Attributes.SetString("color", "red");
+        GuiHandbookItemStackPage blue = CreatePage(new ItemStack(item), "Crude shield", 1);
+        blue.Stack.Attributes.SetString("color", "blue");
+
+        IList groups = CollectDefaultHandbookGroups(red, blue);
+
+        object group = Assert.Single(groups.Cast<object>());
+        Assert.Equal(2, ReadProperty<IList>(group, "Members").Count);
+    }
+
+    [Fact]
+    public void ArmorWearablesFormExactSetBeforeExplicitSlotGroups()
+    {
+        GuiHandbookItemStackPage head = CreateArmorPage("head", EnumCharacterDressType.ArmorHead, "Chain head armor (Copper)", 0);
+        GuiHandbookItemStackPage body = CreateArmorPage("body", EnumCharacterDressType.ArmorBody, "Chain body armor (Copper)", 1);
+        GuiHandbookItemStackPage legs = CreateArmorPage("legs", EnumCharacterDressType.ArmorLegs, "Chain leg armor (Copper)", 2);
+
+        IList groups = CollectDefaultHandbookGroups(head, body, legs);
+
+        object group = Assert.Single(groups.Cast<object>());
+        Assert.Equal(3, ReadProperty<IList>(group, "Members").Count);
+        Assert.Contains("Armor Set", ReadProperty<string>(group, "DisplayName"), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void LargeTaxonomyTwinIsInheritedAndBalancedWithoutMergingTwins()
+    {
+        var pages = new List<GuiHandbookItemStackPage>();
+        for (int index = 0; index < 49; index++)
+        {
+            string value = "kind" + index;
+            pages.Add(CreateVariantPage("specimen-dead-" + value, "Dead Species " + index, "specimen-dead-*", index, "type", value));
+            pages.Add(CreateVariantPage("creature-specimen-" + value, "Species " + index, null, 100 + index, "type", value));
+        }
+
+        IList groups = CollectDefaultHandbookGroups(pages.ToArray());
+        List<object> inherited = groups.Cast<object>()
+            .Where(group => ReadProperty<IList>(group, "Members").Cast<GuiHandbookItemStackPage>().All(page => page.Stack.Collectible.Code.Path.StartsWith("creature-specimen-", StringComparison.Ordinal)))
+            .ToList();
+
+        Assert.Equal(2, inherited.Count);
+        Assert.Equal(new[] { 24, 25 }, inherited.Select(group => ReadProperty<IList>(group, "Members").Count).OrderBy(count => count));
+    }
+
+    [Fact]
+    public void LargeUnannotatedSchemaDoesNotGroupWithoutAnnotatedTwin()
+    {
+        GuiHandbookItemStackPage[] pages = Enumerable.Range(0, 49)
+            .Select(index => CreateVariantPage("catalog-entry-kind" + index, "Entry " + index, null, index, "type", "kind" + index))
+            .ToArray();
+
+        Assert.Empty(CollectDefaultHandbookGroups(pages).Cast<object>());
+    }
+
+    [Fact]
     public void DiscoveringExplicitWoodVariantDoesNotTeachUnrelatedVariantValuesAsWood()
     {
         Type managerType = GetManagerType();
@@ -206,6 +280,43 @@ public sealed class HandbookCategoryManagerGroupTests
         return page;
     }
 
+    private static GuiHandbookItemStackPage CreateItemPage(string code, string title, string[] groupBy, int pageNumber)
+    {
+        Item item = CreateItem(code, null, null);
+        item.Attributes = JsonObject.FromJson("{\"handbook\":{\"groupBy\":[" + string.Join(",", groupBy.Select(value => "\"" + value + "\"")) + "]}}");
+        return CreatePage(new ItemStack(item), title, pageNumber);
+    }
+
+    private static GuiHandbookItemStackPage CreateVariantPage(string code, string title, string groupBy, int pageNumber, string axis, string value)
+    {
+        Item item = CreateItem(code, groupBy, new Dictionary<string, string> { [axis] = value });
+        return CreatePage(new ItemStack(item), title, pageNumber);
+    }
+
+    private static GuiHandbookItemStackPage CreateArmorPage(string bodyPart, EnumCharacterDressType dressType, string title, int pageNumber)
+    {
+        Item item = CreateItem("armor-" + bodyPart + "-chain-copper", "armor-" + bodyPart + "-*", new Dictionary<string, string>
+        {
+            ["bodypart"] = bodyPart,
+            ["construction"] = "chain",
+            ["material"] = "copper"
+        });
+        var behavior = new CollectibleBehaviorWearable(item);
+        typeof(CollectibleBehaviorWearable).GetField("DressType", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(behavior, dressType);
+        item.CollectibleBehaviors = new CollectibleBehavior[] { behavior };
+        return CreatePage(new ItemStack(item), title, pageNumber);
+    }
+
+    private static GuiHandbookItemStackPage CreatePage(ItemStack stack, string title, int pageNumber)
+    {
+        var page = (GuiHandbookItemStackPage)RuntimeHelpers.GetUninitializedObject(typeof(GuiHandbookItemStackPage));
+        page.Stack = stack;
+        page.TextCacheTitle = title;
+        page.TextCacheAll = title;
+        page.PageNumber = pageNumber;
+        return page;
+    }
+
     private static Item CreateItem(string code, string groupBy, Dictionary<string, string> variants)
     {
         var item = new Item
@@ -284,6 +395,19 @@ public sealed class HandbookCategoryManagerGroupTests
 
         public override void ComposePage(GuiComposer detailViewGui, ElementBounds textBounds, ItemStack[] allstacks, ActionConsumable<string> openDetailPageFor)
         {
+        }
+    }
+
+    private sealed class TestGroupingItem : Item, IHandbookGrouping
+    {
+        public AssetLocation GetCodeForHandbookGrouping(ItemStack stack)
+        {
+            return new AssetLocation(Code.Domain, Code.Path + "-" + stack.Attributes.GetString("color", "none"));
+        }
+
+        public string GetWildcardForHandbookGrouping(string wildcard, ItemStack stack)
+        {
+            return wildcard;
         }
     }
 }
