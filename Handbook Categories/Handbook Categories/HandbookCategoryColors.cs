@@ -76,11 +76,6 @@ namespace Enhanced_Handbook
             return GetDefaultBackgroundColor();
         }
 
-        internal static double[] ResolveBackgroundColorOrDefault(string value)
-        {
-            return ResolveBackgroundColor(value, out _);
-        }
-
         private static bool TryParseHex(string value, out double[] color)
         {
             color = null;

@@ -231,13 +231,6 @@ namespace Enhanced_Handbook
             };
         }
 
-        internal static HandbookCategoriesConfig CreateWithDefaultCategories()
-        {
-            HandbookCategoriesConfig config = CreateDefault();
-            config.Categories = CreateDefaultCategories();
-            return config;
-        }
-
         internal static List<HandbookCategoryConfigEntry> CreateDefaultCategories()
         {
             return new List<HandbookCategoryConfigEntry>
