@@ -310,6 +310,7 @@ namespace Enhanced_Handbook
 
             category.Name = normalizedName;
             capi.StoreModConfig(config, HandbookCategoriesConfig.ConfigFileName);
+            MoveGroupsToRenamedCategory(categoryCode, normalizedName);
             ReloadConfiguration();
             RequestTabsRebuild();
 

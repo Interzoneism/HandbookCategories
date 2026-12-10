@@ -1436,7 +1436,7 @@ namespace Enhanced_Handbook
         private static void ClearGroupData()
         {
             RetireGroupPages(activeGroupPages);
-            unresolvedMemberCodesByHiddenCode.Clear();
+            groupItemResolutionByHiddenCode.Clear();
             activeGroupPages.Clear();
             groupsByMemberPage.Clear();
             groupByHiddenCategoryCode.Clear();

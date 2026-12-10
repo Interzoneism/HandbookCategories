@@ -77,7 +77,8 @@ namespace Enhanced_Handbook
 
         internal void SetSortOrderHint(int hint)
         {
-            sortOrderHint = hint < 0 ? int.MaxValue : hint;
+            // Negative hints are allowed: pinned groups use them to sort ahead of every page.
+            sortOrderHint = hint;
         }
 
         internal void AdoptAppearanceFrom(GuiHandbookPage sourcePage)
