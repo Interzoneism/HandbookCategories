@@ -39,23 +39,7 @@ namespace Enhanced_Handbook
         private const string OriginalSearchTooltipTranslationKey = "enhancedhandbook:tooltip-original-search";
         private const string CreateCategoryTooltipTranslationKey = "enhancedhandbook:tooltip-create-category";
         private const string SetupDialogTitleTranslationKey = "enhancedhandbook:dialog-setup-title";
-        private const string SetupDialogHeaderTranslationKey = "enhancedhandbook:dialog-setup-header";
-        private const string SetupDialogRestartTranslationKey = "enhancedhandbook:dialog-setup-restart";
         private const string SetupDialogOkTranslationKey = "enhancedhandbook:dialog-setup-ok";
-        private const string SetupHideTutorialToggleTranslationKey = "enhancedhandbook:toggle-hide-tutorial";
-        private const string SetupHideTutorialTooltipTranslationKey = "enhancedhandbook:tooltip-hide-tutorial";
-        private const string SetupHideBlocksItemsToggleTranslationKey = "enhancedhandbook:toggle-hide-blocksitems";
-        private const string SetupHideBlocksItemsTooltipTranslationKey = "enhancedhandbook:tooltip-hide-blocksitems";
-        private const string SetupHideGuidesToggleTranslationKey = "enhancedhandbook:toggle-hide-guides";
-        private const string SetupHideGuidesTooltipTranslationKey = "enhancedhandbook:tooltip-hide-guides";
-        private const string SetupHideOriginalSearchToggleTranslationKey = "enhancedhandbook:toggle-hide-originalsearch";
-        private const string SetupHideOriginalSearchTooltipTranslationKey = "enhancedhandbook:tooltip-hide-originalsearch";
-        private const string SetupGroupedCategoryToggleTranslationKey = "enhancedhandbook:toggle-grouped-category";
-        private const string SetupGroupedCategoryTooltipTranslationKey = "enhancedhandbook:tooltip-grouped-category";
-        private const string SetupVariantCategoryToggleTranslationKey = "enhancedhandbook:toggle-variant-category";
-        private const string SetupVariantCategoryTooltipTranslationKey = "enhancedhandbook:tooltip-variant-category";
-        private const string SetupDefaultsLabelTranslationKey = "enhancedhandbook:label-create-defaults";
-        private const string SetupDefaultsButtonTranslationKey = "enhancedhandbook:button-create-defaults";
         private const string RenameCategoryPromptTitleTranslationKey = "enhancedhandbook:dialog-rename-category-title";
         internal const int MaxCategoryNameLength = 20;
         private const double CreateButtonMinimumWidth = 60.0;
@@ -96,6 +80,14 @@ namespace Enhanced_Handbook
         private static readonly List<string> orderedCategories = new();
         private static readonly Dictionary<string, double[]> tabBackgroundByCategory = new();
         private static readonly Dictionary<GuiHandbookPage, string> englishNormalizedTitleByPage = new();
+        // The page list the title/search caches were built from; see RebuildCategories.
+        private static List<GuiHandbookPage> pageCacheSource;
+        // Everything (Auto) grouping result and the page list it was computed from.
+        private static List<VariantGroupCreationInfo> defaultGroupInfos;
+        private static List<GuiHandbookPage> defaultGroupInfosSource;
+        private static int defaultGroupInfosSourceCount = -1;
+        private static int pageCacheSourceCount = -1;
+        private static bool pageCacheUsedEnglishFallback;
 
         // Per-page search data (normalized titles, searchable text and word set). Building this
         // is the expensive part of matching a page, and it used to be rebuilt for every page on
@@ -134,6 +126,8 @@ namespace Enhanced_Handbook
         private static string lastCreatedGroupName;
         private static HandbookGroupConfig groupConfig = HandbookGroupConfig.CreateDefault();
         private static readonly Dictionary<string, HandbookGroupConfigEntry> groupConfigEntriesByHiddenCode = new(StringComparer.Ordinal);
+        // Member page codes from the config that had no page in this game (e.g. a mod is off), per group.
+        private static readonly Dictionary<string, List<string>> unresolvedMemberCodesByHiddenCode = new(StringComparer.Ordinal);
 
         private const string EnglishLocaleCode = "en";
         private static bool usingDefaultEnglishWordCategories;
@@ -355,134 +349,10 @@ namespace Enhanced_Handbook
             return string.IsNullOrWhiteSpace(text) ? "Enhanced Handbook Setup" : text;
         }
 
-        internal static string GetSetupDialogHeaderText()
-        {
-            string text = Lang.GetMatchingIfExists(SetupDialogHeaderTranslationKey);
-            return string.IsNullOrWhiteSpace(text) ? "Enhanced Handbook customization" : text;
-        }
-
-        internal static string GetSetupDialogRestartNotice()
-        {
-            string text = Lang.GetMatchingIfExists(SetupDialogRestartTranslationKey);
-            return string.IsNullOrWhiteSpace(text) ? "Changes requires a restart to take effect." : text;
-        }
-
         internal static string GetSetupDialogOkText()
         {
             string text = Lang.GetMatchingIfExists(SetupDialogOkTranslationKey);
             return string.IsNullOrWhiteSpace(text) ? "Ok" : text;
-        }
-
-        internal static string GetHideTutorialToggleText()
-        {
-            string text = Lang.GetMatchingIfExists(SetupHideTutorialToggleTranslationKey);
-            return string.IsNullOrWhiteSpace(text) ? "Hide Tutorial Tab" : text;
-        }
-
-        internal static string GetHideTutorialTooltipText()
-        {
-            string text = Lang.GetMatchingIfExists(SetupHideTutorialTooltipTranslationKey);
-            return string.IsNullOrWhiteSpace(text)
-                ? "Hides the tutorial tab so it no longer shows in the handbook overview."
-                : text;
-        }
-
-        internal static string GetHideBlocksItemsToggleText()
-        {
-            string text = Lang.GetMatchingIfExists(SetupHideBlocksItemsToggleTranslationKey);
-            return string.IsNullOrWhiteSpace(text) ? "Hide Blocks & Items Tab" : text;
-        }
-
-        internal static string GetHideBlocksItemsTooltipText()
-        {
-            string text = Lang.GetMatchingIfExists(SetupHideBlocksItemsTooltipTranslationKey);
-            return string.IsNullOrWhiteSpace(text)
-                ? "Hides the vanilla Blocks & Items tab so you can focus on enhanced categories."
-                : text;
-        }
-
-        internal static string GetHideGuidesToggleText()
-        {
-            string text = Lang.GetMatchingIfExists(SetupHideGuidesToggleTranslationKey);
-            return string.IsNullOrWhiteSpace(text) ? "Hide Guides Tab" : text;
-        }
-
-        internal static string GetHideGuidesTooltipText()
-        {
-            string text = Lang.GetMatchingIfExists(SetupHideGuidesTooltipTranslationKey);
-            return string.IsNullOrWhiteSpace(text)
-                ? "Removes the Guides tab from the handbook overview."
-                : text;
-        }
-
-        internal static string GetHideOriginalSearchToggleText()
-        {
-            string text = Lang.GetMatchingIfExists(SetupHideOriginalSearchToggleTranslationKey);
-            return string.IsNullOrWhiteSpace(text) ? "Hide Original Search Button" : text;
-        }
-
-        internal static string GetHideOriginalSearchTooltipText()
-        {
-            string text = Lang.GetMatchingIfExists(SetupHideOriginalSearchTooltipTranslationKey);
-            return string.IsNullOrWhiteSpace(text)
-                ? "Removes the default handbook search button so only Enhanced Handbook search is used."
-                : text;
-        }
-
-        internal static string GetGroupedCategoryToggleText()
-        {
-            string text = Lang.GetMatchingIfExists(SetupGroupedCategoryToggleTranslationKey);
-            return string.IsNullOrWhiteSpace(text) ? "Show the Everything (Auto) tab" : text;
-        }
-
-        internal static string GetGroupedCategoryTooltipText()
-        {
-            string text = Lang.GetMatchingIfExists(SetupGroupedCategoryTooltipTranslationKey);
-            return string.IsNullOrWhiteSpace(text)
-                ? "Shows the automatically built Everything (Auto) tab that bundles variant groups together. Groups can't be made in it."
-                : text;
-        }
-
-        internal static string GetVariantCategoryToggleText()
-        {
-            string text = Lang.GetMatchingIfExists(SetupVariantCategoryToggleTranslationKey);
-            return string.IsNullOrWhiteSpace(text) ? "Show new Variants Categories" : text;
-        }
-
-        internal static string GetVariantCategoryTooltipText()
-        {
-            string text = Lang.GetMatchingIfExists(SetupVariantCategoryTooltipTranslationKey);
-            return string.IsNullOrWhiteSpace(text)
-                ? "Shows automatically generated variant categories for blocks and items."
-                : text;
-        }
-
-        internal static string GetGroupHotkeysToggleText()
-        {
-            return Lang.GetMatchingIfExists("enhancedhandbook:setup-grouphotkeys-toggle")
-                is string t && !string.IsNullOrWhiteSpace(t)
-                ? t
-                : "Enable shift/ctrl-click group creation";
-        }
-
-        internal static string GetGroupHotkeysTooltipText()
-        {
-            return Lang.GetMatchingIfExists("enhancedhandbook:setup-grouphotkeys-tooltip")
-                is string t && !string.IsNullOrWhiteSpace(t)
-                ? t
-                : "Allows creating groups by shift-clicking or ctrl-clicking items in the handbook.";
-        }
-
-        internal static string GetCreateDefaultsLabelText()
-        {
-            string text = Lang.GetMatchingIfExists(SetupDefaultsLabelTranslationKey);
-            return string.IsNullOrWhiteSpace(text) ? "Create pre-made categories" : text;
-        }
-
-        internal static string GetCreateDefaultsButtonText()
-        {
-            string text = Lang.GetMatchingIfExists(SetupDefaultsButtonTranslationKey);
-            return string.IsNullOrWhiteSpace(text) ? "Create now" : text;
         }
 
         internal static string GetCreateCategoryTooltipText()
@@ -1060,6 +930,9 @@ namespace Enhanced_Handbook
             categoriesInitialized = false;
             englishNormalizedTitleByPage.Clear();
             pageSearchDataCache.Clear();
+            pageCacheSource = null;
+            defaultGroupInfos = null;
+            defaultGroupInfosSource = null;
             ResetStoneVariantCache();
             ResetCeramicVariantCache();
 
@@ -1296,6 +1169,9 @@ namespace Enhanced_Handbook
             tabBackgroundByCategory.Clear();
             englishNormalizedTitleByPage.Clear();
             pageSearchDataCache.Clear();
+            pageCacheSource = null;
+            defaultGroupInfos = null;
+            defaultGroupInfosSource = null;
 
             gridRecipePageCodes.Clear();
             vanillaSearchExtrasByPageCode.Clear();
@@ -1400,45 +1276,6 @@ namespace Enhanced_Handbook
 
             pages = null;
             return false;
-        }
-
-        internal static bool TryAddTitleMatchToCategory(string categoryCode, string title)
-        {
-            if (string.IsNullOrWhiteSpace(title))
-            {
-                return false;
-            }
-
-            if (!TryGetCategoryConfig(categoryCode, out HandbookCategoriesConfig config, out HandbookCategoryConfigEntry category))
-            {
-                return false;
-            }
-
-            string trimmedTitle = title.Trim();
-            if (trimmedTitle.Length == 0)
-            {
-                return false;
-            }
-
-            category.MatchTitleWords ??= new List<string>();
-            category.ForbiddenTitleWords ??= new List<string>();
-
-            bool changed = RemoveWordCaseInsensitive(category.ForbiddenTitleWords, trimmedTitle);
-
-            if (!category.MatchTitleWords.Any(existing => existing != null && existing.Equals(trimmedTitle, StringComparison.OrdinalIgnoreCase)))
-            {
-                category.MatchTitleWords.Add(trimmedTitle);
-                changed = true;
-            }
-
-            if (!changed)
-            {
-                return false;
-            }
-
-            capi.StoreModConfig(config, HandbookCategoriesConfig.ConfigFileName);
-            ReloadConfiguration();
-            return true;
         }
 
         internal static bool TryAddPageCodeMatchToCategory(string categoryCode, string pageCode)
@@ -1894,14 +1731,30 @@ namespace Enhanced_Handbook
                 return;
             }
 
-            if (ShouldUseEnglishFallbackForDefaultCategories())
+            // Titles and search text only change when the handbook reloads its pages (a new page
+            // list) or the language/config changes (ReloadConfiguration clears the caches). Most
+            // rebuilds come from drag and drop or a toggle, so keep the caches when nothing changed:
+            // rebuilding them meant re-reading every page title, in English as well for non-English players.
+            bool useEnglishFallback = ShouldUseEnglishFallbackForDefaultCategories();
+            bool pageCachesValid = ReferenceEquals(pageCacheSource, allPages)
+                && pageCacheSourceCount == allPages.Count
+                && pageCacheUsedEnglishFallback == useEnglishFallback;
+
+            if (!pageCachesValid)
             {
-                PopulateEnglishTitleCache(allPages);
-            }
-            else
-            {
-                englishNormalizedTitleByPage.Clear();
-                pageSearchDataCache.Clear();
+                if (useEnglishFallback)
+                {
+                    PopulateEnglishTitleCache(allPages);
+                }
+                else
+                {
+                    englishNormalizedTitleByPage.Clear();
+                    pageSearchDataCache.Clear();
+                }
+
+                pageCacheSource = allPages;
+                pageCacheSourceCount = allPages.Count;
+                pageCacheUsedEnglishFallback = useEnglishFallback;
             }
 
             var itemPagesByCode = allPages
@@ -4943,6 +4796,22 @@ namespace Enhanced_Handbook
 
             var claimedPages = new HashSet<GuiHandbookPage>();
 
+            // Comparing every seed's wildcards against every page made this quadratic in the
+            // number of pages. Bucket the pages by domain and skip pages whose code can't match
+            // the wildcard's literal start before calling WildcardUtil.Match.
+            var candidatesByDomain = new Dictionary<string, List<HandbookGroupingCandidate>>(StringComparer.Ordinal);
+            foreach (HandbookGroupingCandidate candidate in candidates)
+            {
+                string domain = candidate.GroupingCode.Domain ?? string.Empty;
+                if (!candidatesByDomain.TryGetValue(domain, out List<HandbookGroupingCandidate> bucket))
+                {
+                    bucket = new List<HandbookGroupingCandidate>();
+                    candidatesByDomain[domain] = bucket;
+                }
+
+                bucket.Add(candidate);
+            }
+
             foreach (HandbookGroupingCandidate seed in candidates)
             {
                 if (claimedPages.Contains(seed.Page))
@@ -4956,13 +4825,46 @@ namespace Enhanced_Handbook
                     continue;
                 }
 
-                List<GuiHandbookItemStackPage> members = candidates
-                    .Where(candidate => !claimedPages.Contains(candidate.Page)
-                        && (ReferenceEquals(candidate.Page, seed.Page)
-                            || wildcards.Any(wildcard => WildcardUtil.Match(wildcard, candidate.GroupingCode))))
-                    .Select(candidate => candidate.Page)
-                    .Distinct()
-                    .ToList();
+                var members = new List<GuiHandbookItemStackPage> { seed.Page };
+                var memberSet = new HashSet<GuiHandbookItemStackPage> { seed.Page };
+
+                foreach (AssetLocation wildcard in wildcards)
+                {
+                    IEnumerable<HandbookGroupingCandidate> pool;
+                    if (wildcard.Domain == "*")
+                    {
+                        pool = candidates;
+                    }
+                    else if (candidatesByDomain.TryGetValue(wildcard.Domain ?? string.Empty, out List<HandbookGroupingCandidate> bucket))
+                    {
+                        pool = bucket;
+                    }
+                    else
+                    {
+                        continue;
+                    }
+
+                    string literalPrefix = GetWildcardLiteralPrefix(wildcard.Path);
+
+                    foreach (HandbookGroupingCandidate candidate in pool)
+                    {
+                        if (claimedPages.Contains(candidate.Page) || memberSet.Contains(candidate.Page))
+                        {
+                            continue;
+                        }
+
+                        if (literalPrefix.Length > 0
+                            && !candidate.GroupingCode.Path.StartsWith(literalPrefix, StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+
+                        if (WildcardUtil.Match(wildcard, candidate.GroupingCode) && memberSet.Add(candidate.Page))
+                        {
+                            members.Add(candidate.Page);
+                        }
+                    }
+                }
 
                 // A one-item group only adds another click without reducing the list.
                 if (members.Count <= 1)
@@ -5000,6 +4902,21 @@ namespace Enhanced_Handbook
             }
 
             return groups;
+        }
+
+        /// <summary>
+        /// The part of a wildcard path before its first '*', which every matching code must start
+        /// with (ignoring case, like WildcardUtil). Empty for regex wildcards ("@...").
+        /// </summary>
+        private static string GetWildcardLiteralPrefix(string wildcardPath)
+        {
+            if (string.IsNullOrEmpty(wildcardPath) || wildcardPath[0] == '@')
+            {
+                return string.Empty;
+            }
+
+            int starIndex = wildcardPath.IndexOf('*');
+            return starIndex < 0 ? wildcardPath : wildcardPath.Substring(0, starIndex);
         }
 
         private static AssetLocation GetCodeForHandbookGrouping(ItemStack stack)
@@ -5391,7 +5308,18 @@ namespace Enhanced_Handbook
                 return;
             }
 
-            List<VariantGroupCreationInfo> groupInfos = CollectDefaultHandbookGroupInfos(allPages);
+            // Which pages belong together only depends on the page list, and working it out is
+            // the slowest part of a rebuild, so reuse it until the handbook reloads its pages.
+            if (!ReferenceEquals(defaultGroupInfosSource, allPages)
+                || defaultGroupInfosSourceCount != allPages.Count
+                || defaultGroupInfos == null)
+            {
+                defaultGroupInfos = CollectDefaultHandbookGroupInfos(allPages);
+                defaultGroupInfosSource = allPages;
+                defaultGroupInfosSourceCount = allPages.Count;
+            }
+
+            List<VariantGroupCreationInfo> groupInfos = defaultGroupInfos;
             List<GroupHandbookPage> createdGroups = RegisterVariantGroups(groupInfos, EverythingGroupsDisplayCategoryCode, null);
 
             PopulateEverythingGroupsCategory(allPages, createdGroups);
@@ -6926,6 +6854,7 @@ namespace Enhanced_Handbook
             }
 
             activeGroupPages.Remove(groupPage);
+            pageSearchDataCache.TryRemove(groupPage, out _);
 
             foreach (GuiHandbookPage member in groupPage.Members)
             {
@@ -6970,11 +6899,6 @@ namespace Enhanced_Handbook
             {
                 return;
             }
-        }
-
-        internal static bool HasGroupBackNavigation(GuiDialogHandbook dialog)
-        {
-            return TryGetActiveGroupNavigationState(dialog, out _);
         }
 
         private static bool TryGetActiveGroupNavigationState(GuiDialogHandbook dialog, out GroupNavigationState state)
@@ -7564,36 +7488,6 @@ namespace Enhanced_Handbook
             }
         }
 
-        private static string CaptureDialogSearchText(GuiDialogHandbook dialog)
-        {
-            if (dialog == null)
-            {
-                return null;
-            }
-
-            string searchText = null;
-
-            try
-            {
-                if (OverviewGuiField?.GetValue(dialog) is GuiComposer overview)
-                {
-                    searchText = overview.GetTextInput("searchField")?.GetText();
-                }
-            }
-            catch
-            {
-                // Use the dialog field when the overview composer is unavailable.
-            }
-
-            if (searchText == null)
-            {
-                searchText = CurrentSearchTextField?.GetValue(dialog) as string;
-            }
-
-            CurrentSearchTextField?.SetValue(dialog, searchText);
-            return searchText;
-        }
-
         private static void RestoreDialogSearchText(GuiDialogHandbook dialog, string searchText)
         {
             if (dialog == null)
@@ -7904,6 +7798,29 @@ namespace Enhanced_Handbook
             return categoryCode ?? EverythingCategoryKey;
         }
 
+        /// <summary>
+        /// Frees what a group page holds outside the managed heap. The texture is recreated on
+        /// demand, so this is safe even if the page is drawn once more before the list refreshes.
+        /// </summary>
+        private static void RetireGroupPages(IEnumerable<GroupHandbookPage> groups)
+        {
+            if (groups == null)
+            {
+                return;
+            }
+
+            foreach (GroupHandbookPage group in groups)
+            {
+                if (group == null)
+                {
+                    continue;
+                }
+
+                group.DisposeTexture();
+                pageSearchDataCache.TryRemove(group, out _);
+            }
+        }
+
         private static void RestoreGroupCategories()
         {
             if (activeGroupPages.Count == 0)
@@ -7943,6 +7860,8 @@ namespace Enhanced_Handbook
 
         private static void ClearGroupData()
         {
+            RetireGroupPages(activeGroupPages);
+            unresolvedMemberCodesByHiddenCode.Clear();
             activeGroupPages.Clear();
             groupsByMemberPage.Clear();
             groupByHiddenCategoryCode.Clear();
@@ -8228,7 +8147,9 @@ namespace Enhanced_Handbook
                     }
                 }
 
-                if (!hasOptionalTerms || !hasOptionalMatch)
+                // Every required (+) term has matched by now. Optional terms only filter when
+                // there are some: a query made only of +terms used to match nothing at all.
+                if (hasOptionalTerms && !hasOptionalMatch)
                 {
                     return false;
                 }
@@ -8686,35 +8607,54 @@ namespace Enhanced_Handbook
                 return BuildPageSearchData(null);
             }
 
-            // Group pages can be renamed or gain/lose members at any time, so never cache them.
-            if (page is GroupHandbookPage)
+            // Group pages can be renamed or gain/lose members at any time. Their cached data is
+            // tagged with the group's SearchVersion and rebuilt only once that changes, instead of
+            // being rebuilt for every group on every keystroke.
+            if (page is GroupHandbookPage groupPage)
             {
-                return BuildPageSearchData(page);
+                int version = groupPage.SearchVersion;
+                if (pageSearchDataCache.TryGetValue(page, out PageSearchData cached) && cached.SourceVersion == version)
+                {
+                    return cached;
+                }
+
+                PageSearchData built = BuildPageSearchData(page, version);
+                pageSearchDataCache[page] = built;
+                return built;
             }
 
-            return pageSearchDataCache.GetOrAdd(page, BuildPageSearchData);
+            return pageSearchDataCache.GetOrAdd(page, BuildPageSearchDataForCache);
         }
 
-        private static PageSearchData BuildPageSearchData(GuiHandbookPage page)
+        private static PageSearchData BuildPageSearchDataForCache(GuiHandbookPage page)
+        {
+            return BuildPageSearchData(page, 0);
+        }
+
+        private static PageSearchData BuildPageSearchData(GuiHandbookPage page, int sourceVersion = 0)
         {
             if (page == null)
             {
-                return new PageSearchData(string.Empty, string.Empty, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+                return new PageSearchData(string.Empty, string.Empty, new HashSet<string>(StringComparer.OrdinalIgnoreCase), sourceVersion);
             }
 
             PageTitleData titleData = GetPageTitleData(page);
             string searchableContent = GetSearchableContent(page, titleData) ?? string.Empty;
-            return new PageSearchData(titleData.NormalizedPrimaryTitle, searchableContent, ExtractWords(searchableContent));
+            return new PageSearchData(titleData.NormalizedPrimaryTitle, searchableContent, ExtractWords(searchableContent), sourceVersion);
         }
 
         private sealed class PageSearchData
         {
-            internal PageSearchData(string normalizedTitle, string searchableContent, HashSet<string> words)
+            internal PageSearchData(string normalizedTitle, string searchableContent, HashSet<string> words, int sourceVersion)
             {
                 NormalizedTitle = normalizedTitle ?? string.Empty;
                 SearchableContent = searchableContent ?? string.Empty;
                 Words = words;
+                SourceVersion = sourceVersion;
             }
+
+            /// <summary>For group pages: the SearchVersion this data was built from.</summary>
+            internal int SourceVersion { get; }
 
             internal string NormalizedTitle { get; }
 
@@ -9145,7 +9085,29 @@ namespace Enhanced_Handbook
             return pageCode.ToLowerInvariant();
         }
 
+        private static string lastParsedSearchText;
+        private static SearchQuery lastParsedSearchQuery;
+        private static bool hasLastParsedSearchQuery;
+
+        /// <summary>
+        /// Parses the search box text. Each filter pass asks for the same text several times
+        /// (search UI update, then the filter itself), so the last result is reused.
+        /// </summary>
         private static SearchQuery PrepareSearchTerms(string currentSearchText)
+        {
+            if (hasLastParsedSearchQuery && string.Equals(lastParsedSearchText, currentSearchText, StringComparison.Ordinal))
+            {
+                return lastParsedSearchQuery;
+            }
+
+            SearchQuery query = ParseSearchTerms(currentSearchText);
+            lastParsedSearchText = currentSearchText;
+            lastParsedSearchQuery = query;
+            hasLastParsedSearchQuery = true;
+            return query;
+        }
+
+        private static SearchQuery ParseSearchTerms(string currentSearchText)
         {
             if (string.IsNullOrWhiteSpace(currentSearchText))
             {
@@ -9735,6 +9697,13 @@ namespace Enhanced_Handbook
 
         private static void MonitorCreateButtonState(float deltaTime)
         {
+            // This runs 20 times a second for the whole session. While the handbook is closed
+            // there is no button to update, so skip the layout and text checks entirely.
+            if (trackedHandbookDialog != null && !trackedHandbookDialog.IsOpened())
+            {
+                return;
+            }
+
             GuiComposer composer = trackedCreateButtonComposer;
             if (composer == null || !composer.Composed)
             {
@@ -9892,27 +9861,6 @@ namespace Enhanced_Handbook
         private static bool ShouldShowUpdateText()
         {
             return searchTargetsExistingCategory;
-        }
-
-        private static bool IsMouseOverButton(GuiElementTextButton button)
-        {
-            if (button?.Bounds == null || capi?.Input == null)
-            {
-                return false;
-            }
-
-            ElementBounds bounds = button.Bounds;
-            if (bounds.ParentBounds == null)
-            {
-                return false;
-            }
-
-            if (bounds.RequiresRecalculation)
-            {
-                bounds.CalcWorldBounds();
-            }
-
-            return bounds.PointInside(capi.Input.MouseX, capi.Input.MouseY);
         }
 
         private static bool IsControlKeyHeld()
@@ -10560,98 +10508,6 @@ namespace Enhanced_Handbook
             return true;
         }
 
-        private static string BuildOverrideTitle(string originalTitle, IList<string> originalWords, int? removalIndex)
-        {
-            string trimmed = (originalTitle ?? string.Empty).Trim();
-
-            if (removalIndex.HasValue && removalIndex.Value >= 0 && originalWords != null && removalIndex.Value < originalWords.Count)
-            {
-                IEnumerable<string> filtered = originalWords
-                    .Where((word, index) => index != removalIndex.Value && !string.IsNullOrEmpty(word));
-                string rebuilt = string.Join(" ", filtered).Trim();
-                if (!string.IsNullOrWhiteSpace(rebuilt))
-                {
-                    trimmed = rebuilt;
-                }
-            }
-
-            trimmed = CapitalizeFirstLetter(trimmed);
-
-            if (string.IsNullOrWhiteSpace(trimmed))
-            {
-                return "(*)";
-            }
-
-            return trimmed + " (*)";
-        }
-
-        private static string CapitalizeFirstLetter(string value)
-        {
-            if (string.IsNullOrEmpty(value))
-            {
-                return string.Empty;
-            }
-
-            char first = value[0];
-            char capitalized = char.ToUpperInvariant(first);
-
-            if (value.Length == 1)
-            {
-                return capitalized.ToString();
-            }
-
-            if (char.IsUpper(first))
-            {
-                return value;
-            }
-
-            return capitalized + value.Substring(1);
-        }
-
-        private static void ApplyPageTitleOverride(GuiHandbookPage page, string newTitle)
-        {
-            if (page == null)
-            {
-                return;
-            }
-
-            if (string.IsNullOrWhiteSpace(newTitle))
-            {
-                return;
-            }
-
-            ICoreClientAPI api = capi;
-            if (api == null)
-            {
-                return;
-            }
-
-            try
-            {
-                switch (page)
-                {
-                    case GuiHandbookGroupedItemstackPage groupedPage:
-                        groupedPage.Name = newTitle;
-                        groupedPage.Texture?.Dispose();
-                        groupedPage.Texture = new TextTextureUtil(api).GenTextTexture(newTitle, CairoFont.WhiteSmallText());
-                        break;
-                    case GuiHandbookItemStackPage itemPage:
-                        itemPage.Texture?.Dispose();
-                        itemPage.Texture = new TextTextureUtil(api).GenTextTexture(newTitle, CairoFont.WhiteSmallText());
-                        break;
-                    case GuiHandbookMealRecipePage mealPage:
-                        mealPage.Title = newTitle;
-                        mealPage.Texture?.Dispose();
-                        mealPage.Texture = new TextTextureUtil(api).GenTextTexture(newTitle, CairoFont.WhiteSmallText());
-                        break;
-                }
-            }
-            catch
-            {
-                // Ignore texture regeneration failures to avoid crashing the UI.
-            }
-        }
-
         private static WordCategoryDefinition[] BuildWordCategories(HandbookCategoriesConfig config)
         {
             if (config?.Categories == null)
@@ -11005,6 +10861,10 @@ namespace Enhanced_Handbook
 
         private static void LoadGroupPagesFromConfig(List<GuiHandbookPage> allPages)
         {
+            // Every rebuild creates new group pages, so free the old ones' title textures
+            // (GPU memory) and cached search data instead of leaking them each time.
+            RetireGroupPages(activeGroupPages);
+            unresolvedMemberCodesByHiddenCode.Clear();
             activeGroupPages.Clear();
             groupsByMemberPage.Clear();
             groupByHiddenCategoryCode.Clear();
@@ -11066,6 +10926,13 @@ namespace Enhanced_Handbook
                 if (missingCodes != null && missingCodes.Count > 0)
                 {
                     LogMissingGroupMembers(entry, missingCodes);
+
+                    // Remember them so editing the group in game doesn't delete them from the
+                    // config (they are usually pages from a mod that is switched off right now).
+                    if (!string.IsNullOrEmpty(entry.HiddenCategoryCode))
+                    {
+                        unresolvedMemberCodesByHiddenCode[entry.HiddenCategoryCode] = missingCodes;
+                    }
                 }
 
                 if (members.Count == 0)
@@ -11147,12 +11014,7 @@ namespace Enhanced_Handbook
                 id = ComputeNextGroupIdFromConfig();
             }
 
-            List<string> memberCodes = groupPage.Members?
-                .Where(page => !string.IsNullOrWhiteSpace(page?.PageCode))
-                .Select(page => page.PageCode)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList()
-                ?? new List<string>();
+            List<string> memberCodes = BuildConfigMemberCodes(groupPage);
 
             string weightSourceCode = referencePage?.PageCode;
             if (string.IsNullOrWhiteSpace(weightSourceCode))
@@ -11257,17 +11119,50 @@ namespace Enhanced_Handbook
                 entry.PageNumber = groupPage.PageNumber;
             }
 
-            entry.MemberPageCodes = groupPage.Members?
-                .Where(page => !string.IsNullOrWhiteSpace(page?.PageCode))
-                .Select(page => page.PageCode)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList()
-                ?? new List<string>();
+            entry.MemberPageCodes = BuildConfigMemberCodes(groupPage);
 
             groupConfig.Groups[entryIndex] = entry;
             groupConfigEntriesByHiddenCode[hiddenCode] = entry;
 
             StoreGroupConfig();
+        }
+
+        /// <summary>
+        /// The member codes to save for a group: its current members, plus members the config
+        /// listed that aren't loaded in this game, so they come back when their mod is enabled again.
+        /// </summary>
+        private static List<string> BuildConfigMemberCodes(GroupHandbookPage groupPage)
+        {
+            var codes = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            if (groupPage?.Members != null)
+            {
+                foreach (GuiHandbookPage member in groupPage.Members)
+                {
+                    string code = member?.PageCode;
+                    if (!string.IsNullOrWhiteSpace(code) && seen.Add(code))
+                    {
+                        codes.Add(code);
+                    }
+                }
+            }
+
+            string hiddenCode = groupPage?.HiddenCategoryCode;
+            if (!string.IsNullOrEmpty(hiddenCode)
+                && unresolvedMemberCodesByHiddenCode.TryGetValue(hiddenCode, out List<string> unresolved)
+                && unresolved != null)
+            {
+                foreach (string code in unresolved)
+                {
+                    if (!string.IsNullOrWhiteSpace(code) && seen.Add(code))
+                    {
+                        codes.Add(code);
+                    }
+                }
+            }
+
+            return codes;
         }
 
         private static void RemoveGroupFromConfig(GroupHandbookPage groupPage)
