@@ -100,6 +100,11 @@ namespace Enhanced_Handbook
             SafePatch(AccessTools.Method(baseType, nameof(GuiDialogHandbook.FilterItems)),
                 prefix: new HarmonyMethod(typeof(HandbookCategoryPatches), nameof(HandbookCategoryPatches.FilterItemsPrefix)) { priority = Priority.First });
 
+            // Priority.First: fast reopen (ours or BetterHandbook's) may skip the rest of OnGuiOpened,
+            // and edited config files have to be picked up before it decides to reuse the old tabs.
+            SafePatch(AccessTools.Method(baseType, nameof(GuiDialogHandbook.OnGuiOpened)),
+                prefix: new HarmonyMethod(typeof(HandbookCategoryPatches), nameof(HandbookCategoryPatches.OnGuiOpenedReloadPrefix)) { priority = Priority.First });
+
             SafePatch(AccessTools.Method(baseType, nameof(GuiDialogHandbook.OnGuiClosed)),
                 postfix: new HarmonyMethod(typeof(HandbookCategoryPatches), nameof(HandbookCategoryPatches.OnGuiClosedPostfix)));
 
@@ -1338,6 +1343,19 @@ namespace Enhanced_Handbook
             detailScrollGuardLogged = true;
             HandbookCategoryManager.ClientApi?.Logger?.Notification(
                 "[Handbook Categories] Suppressed a detail-page scroll event that arrived with an empty browse history (stale detail composer). This is harmless; the UI recovers on the next frame.");
+        }
+
+        /// <summary>Loads the config files again if the player edited them while the handbook was closed.</summary>
+        public static void OnGuiOpenedReloadPrefix()
+        {
+            try
+            {
+                HandbookCategoryManager.ReloadIfConfigFilesEdited();
+            }
+            catch (Exception ex)
+            {
+                HandbookCategoryManager.ClientApi?.Logger?.Error("[Enhanced Handbook] Reloading edited config files failed: {0}", ex);
+            }
         }
 
         public static void OnGuiClosedPostfix(GuiDialogHandbook __instance)
