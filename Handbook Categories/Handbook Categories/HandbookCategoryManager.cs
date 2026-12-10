@@ -83,8 +83,12 @@ namespace Enhanced_Handbook
         private static readonly string CeramicGroupDisplayCategoryCode = string.Concat(CategoryCodePrefix, Sanitize(CeramicGroupDisplayCategoryName));
         private const string DefaultHandbookGroupHiddenCodePrefix = GroupCategoryCodePrefix + "default-";
         private const string DefaultHandbookGroupPageCodePrefix = GroupPageCodePrefix + "default-";
-        private const string EverythingGroupsDisplayCategoryName = "Everything (Groups)";
-        private static readonly string EverythingGroupsDisplayCategoryCode = string.Concat(CategoryCodePrefix, Sanitize(EverythingGroupsDisplayCategoryName));
+        // The tab name says it is built automatically, so players don't try to file their own
+        // groups there (the tab is rebuilt from scratch, which drops anything added to it).
+        // The code keeps the old name so existing configs and saved tab state still match.
+        private const string EverythingGroupsDisplayCategoryName = "Everything (Auto)";
+        private const string EverythingGroupsLegacyCategoryName = "Everything (Groups)";
+        private static readonly string EverythingGroupsDisplayCategoryCode = string.Concat(CategoryCodePrefix, Sanitize(EverythingGroupsLegacyCategoryName));
 
         private static readonly Dictionary<string, List<GuiHandbookPage>> pagesByCategory = new();
         private static readonly Dictionary<string, string> displayNameByCategory = new();
@@ -428,14 +432,14 @@ namespace Enhanced_Handbook
         internal static string GetGroupedCategoryToggleText()
         {
             string text = Lang.GetMatchingIfExists(SetupGroupedCategoryToggleTranslationKey);
-            return string.IsNullOrWhiteSpace(text) ? "Show new Everything (Grouped) Category" : text;
+            return string.IsNullOrWhiteSpace(text) ? "Show the Everything (Auto) tab" : text;
         }
 
         internal static string GetGroupedCategoryTooltipText()
         {
             string text = Lang.GetMatchingIfExists(SetupGroupedCategoryTooltipTranslationKey);
             return string.IsNullOrWhiteSpace(text)
-                ? "Shows the automatically generated Everything (Grouped) category that bundles variant groups together."
+                ? "Shows the automatically built Everything (Auto) tab that bundles variant groups together. Groups can't be made in it."
                 : text;
         }
 
@@ -1333,6 +1337,52 @@ namespace Enhanced_Handbook
         internal static string GetEverythingGroupsCategoryCode()
         {
             return createEverythingGrouped ? EverythingGroupsDisplayCategoryCode : null;
+        }
+
+        /// <summary>
+        /// True for tabs the mod rebuilds from scratch (Everything (Auto) and the wood, stone and
+        /// ceramic variant tabs). Groups made or changed there would be dropped on the next
+        /// rebuild, so group creation is refused in them. A group opened from one of these tabs
+        /// counts as the tab itself.
+        /// </summary>
+        internal static bool IsAutoBuiltCategory(GuiDialogHandbook dialog, string categoryCode)
+        {
+            if (string.IsNullOrEmpty(categoryCode))
+            {
+                return false;
+            }
+
+            if (TryGetGroupReturnCategory(dialog, categoryCode, out string returnCategory))
+            {
+                categoryCode = returnCategory;
+            }
+
+            return string.Equals(categoryCode, EverythingGroupsDisplayCategoryCode, StringComparison.Ordinal)
+                || string.Equals(categoryCode, WoodGroupDisplayCategoryCode, StringComparison.Ordinal)
+                || string.Equals(categoryCode, StoneGroupDisplayCategoryCode, StringComparison.Ordinal)
+                || string.Equals(categoryCode, CeramicGroupDisplayCategoryCode, StringComparison.Ordinal);
+        }
+
+        private static bool RejectGroupEditInAutoBuiltCategory(GuiDialogHandbook dialog, string categoryCode)
+        {
+            if (!IsAutoBuiltCategory(dialog, categoryCode))
+            {
+                return false;
+            }
+
+            string tabCode = TryGetGroupReturnCategory(dialog, categoryCode, out string returnCategory) ? returnCategory : categoryCode;
+            string tabName = tabCode != null && displayNameByCategory.TryGetValue(tabCode, out string name) && !string.IsNullOrWhiteSpace(name)
+                ? name
+                : "This tab";
+
+            string template = Lang.GetMatchingIfExists("enhancedhandbook:groups-autobuilt-blocked");
+            if (string.IsNullOrWhiteSpace(template))
+            {
+                template = "[Enhanced Handbook] {0} is built automatically, so groups can't be made or changed there (they would be lost). Switch to one of your own tabs to make a group.";
+            }
+
+            capi?.ShowChatMessage(string.Format(template, tabName));
+            return true;
         }
 
         internal static bool IsManagedCategory(string categoryCode)
@@ -5729,6 +5779,11 @@ namespace Enhanced_Handbook
             }
 
             string displayCategoryCode = dialog.currentCatgoryCode;
+            if (RejectGroupEditInAutoBuiltCategory(dialog, displayCategoryCode))
+            {
+                return true;
+            }
+
             if (HasGroupInDisplayCategory(selectedPage, displayCategoryCode))
             {
                 return true;
@@ -5855,6 +5910,11 @@ namespace Enhanced_Handbook
             }
 
             string displayCategoryCode = dialog.currentCatgoryCode;
+
+            if (RejectGroupEditInAutoBuiltCategory(dialog, displayCategoryCode))
+            {
+                return true;
+            }
 
             if (selectedPage is GroupHandbookPage existingGroup)
             {
@@ -6032,6 +6092,11 @@ namespace Enhanced_Handbook
             }
 
             if (ReferenceEquals(groupPage, memberPage) || memberPage is GroupHandbookPage)
+            {
+                return false;
+            }
+
+            if (RejectGroupEditInAutoBuiltCategory(dialog, groupPage.DisplayCategoryCode))
             {
                 return false;
             }

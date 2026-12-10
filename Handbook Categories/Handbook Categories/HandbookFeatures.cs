@@ -220,14 +220,14 @@ namespace Enhanced_Handbook
                             (config, on) => config.EnableGroupCreationHotkeys = on),
                         new HandbookFeatureOption(
                             "option-groups-everything",
-                            "\"Everything (Groups)\" tab",
-                            "A tab listing every item with its variants already grouped.",
+                            "\"Everything (Auto)\" tab",
+                            "A tab listing every item with its variants already grouped. It is built automatically, so you can't make groups in it.",
                             config => config.CreateEverythingGrouped,
                             (config, on) => config.CreateEverythingGrouped = on),
                         new HandbookFeatureOption(
                             "option-groups-variants",
                             "Wood, Stone and Ceramic variant tabs",
-                            "Used only when the Everything (Groups) tab is off.",
+                            "Used only when the Everything (Auto) tab is off.",
                             config => config.CreateVariantCategories,
                             (config, on) => config.CreateVariantCategories = on)
                     }),
