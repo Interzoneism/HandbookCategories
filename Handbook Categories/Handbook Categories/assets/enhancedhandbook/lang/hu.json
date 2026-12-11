@@ -1,4 +1,6 @@
 {
+  "button-category": "Kategória",
+  "dialog-category-menu-title": "Kategória",
   "button-create-category": "Kategória létrehozása",
   "button-delete-category": "Kategória törlése",
   "button-rename-category": "Kategória átnevezése",

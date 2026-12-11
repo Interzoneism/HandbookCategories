@@ -71,10 +71,10 @@ namespace Enhanced_Handbook
         private const int InheritedTaxonomyMinimumSize = DefaultHandbookGroupMaximumSize + 1;
         private const string ArmorSetTranslationKey = "enhancedhandbook:group-armor-set";
         private const string GroupPartTranslationKey = "enhancedhandbook:group-part";
-        // The tab name says it is built automatically, so players don't try to file their own
-        // groups there (the tab is rebuilt from scratch, which drops anything added to it).
+        // "Grouped Recipes" (was "Everything (Auto)"): grid-craftable items in broad groups with
+        // subgroups. It is rebuilt from scratch, so players can't file their own groups there.
         // The code keeps the old name so existing configs and saved tab state still match.
-        private const string EverythingGroupsDisplayCategoryName = "Everything (Auto)";
+        private const string EverythingGroupsDisplayCategoryName = "Grouped Recipes";
         private const string EverythingGroupsLegacyCategoryName = "Everything (Groups)";
         private static readonly string EverythingGroupsDisplayCategoryCode = string.Concat(CategoryCodePrefix, Sanitize(EverythingGroupsLegacyCategoryName));
 
@@ -86,8 +86,7 @@ namespace Enhanced_Handbook
         private static readonly Dictionary<GuiHandbookPage, string> englishNormalizedTitleByPage = new();
         // The page list the title/search caches were built from; see RebuildCategories.
         private static List<GuiHandbookPage> pageCacheSource;
-        // Everything (Auto) grouping result and the page list it was computed from.
-        private static List<VariantGroupCreationInfo> defaultGroupInfos;
+        // The page list the Grouped Recipes plan was computed from (see GroupedRecipes.cs).
         private static List<GuiHandbookPage> defaultGroupInfosSource;
         private static int defaultGroupInfosSourceCount = -1;
         private static int pageCacheSourceCount = -1;
@@ -777,13 +776,13 @@ namespace Enhanced_Handbook
         private static GuiElementTextButton trackedCreateButton;
         private static bool createCategoryPromptOpen;
         private static GuiElementTextButton trackedCloseButton;
-        private static bool searchTargetsExistingCategory;
         private static long createButtonListenerId;
         private static GuiDialogHandbook trackedHandbookDialog;
 
         internal static ICoreClientAPI ClientApi => capi;
 
-        internal static bool IsReady => capi?.World != null && (capi.World.GridRecipes != null || !onlyGridPages);
+        // Grouped Recipes is built from the grid recipes, so it needs them loaded too.
+        internal static bool IsReady => capi?.World != null && (capi.World.GridRecipes != null || (!onlyGridPages && !createEverythingGrouped));
 
         internal static void Initialize(ICoreClientAPI api)
         {
@@ -815,7 +814,7 @@ namespace Enhanced_Handbook
             englishNormalizedTitleByPage.Clear();
             pageSearchDataCache.Clear();
             pageCacheSource = null;
-            defaultGroupInfos = null;
+            ResetGroupedRecipesPlan();
             defaultGroupInfosSource = null;
             ResetStoneVariantCache();
             ResetCeramicVariantCache();
@@ -953,7 +952,7 @@ namespace Enhanced_Handbook
             englishNormalizedTitleByPage.Clear();
             pageSearchDataCache.Clear();
             pageCacheSource = null;
-            defaultGroupInfos = null;
+            ResetGroupedRecipesPlan();
             defaultGroupInfosSource = null;
 
             gridRecipePageCodes.Clear();
@@ -964,7 +963,6 @@ namespace Enhanced_Handbook
             rowHighlights.Clear();
             createVariantCategories = false;
             createEverythingGrouped = false;
-            searchTargetsExistingCategory = false;
 
 
             if (createButtonListenerId != 0)

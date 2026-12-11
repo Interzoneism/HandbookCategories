@@ -2050,7 +2050,7 @@ namespace Enhanced_Handbook
             CairoFont hoverFont = CairoFont.SmallButtonText(EnumButtonStyle.Normal);
             hoverFont.Color = (double[])GuiStyle.ActiveButtonTextColor.Clone();
 
-            GuiElementTextButton button = new(api, HandbookCategoryManager.GetCreateCategoryButtonText(), baseFont, hoverFont, () => OnCreateButtonClicked(dialog), buttonBounds, EnumButtonStyle.Normal);
+            GuiElementTextButton button = new(api, HandbookCategoryManager.GetCategoryButtonText(), baseFont, hoverFont, () => OnCreateButtonClicked(dialog), buttonBounds, EnumButtonStyle.Normal);
             button.SetOrientation(baseFont.Orientation);
             button.Bounds.CalcWorldBounds();
 
@@ -2129,18 +2129,45 @@ namespace Enhanced_Handbook
                 return false;
             }
 
-            if (HandbookCategoryManager.TryExecuteCategoryDeleteCommand(dialog))
+            ShowCategoryMenu(dialog);
+            return true;
+        }
+
+        /// <summary>
+        /// Opens the Category menu: create a new tab, or modify or delete the open one.
+        /// </summary>
+        private static void ShowCategoryMenu(GuiDialogHandbook dialog)
+        {
+            ICoreClientAPI api = HandbookCategoryManager.ClientApi;
+            if (api?.Gui == null || dialog == null)
             {
-                HandbookCategoryManager.ClientApi?.Gui?.PlaySound("menubutton_press");
-                return true;
+                return;
             }
 
-            if (HandbookCategoryManager.ShouldHandleRename(dialog))
-            {
-                ShowRenameCategoryPrompt(dialog);
-                return true;
-            }
+            bool canEdit = HandbookCategoryManager.CanModifyCurrentCategory(dialog);
+            string tabName = canEdit ? HandbookCategoryManager.GetTabDisplayName(dialog.currentCatgoryCode) : null;
 
+            CategoryMenuDialog menu = new(
+                api,
+                tabName,
+                canEdit,
+                onCreate: () => OnCategoryMenuCreate(dialog),
+                onModify: () => ShowRenameCategoryPrompt(dialog),
+                onDelete: () => ConfirmDeleteCurrentCategory(dialog));
+
+            HandbookCategoryManager.SetCreateCategoryPromptOpen(true);
+            // The menu closes itself before it opens a follow-up prompt, and that prompt sets
+            // the flag again, so clearing it here is safe.
+            menu.OnClosed += () => HandbookCategoryManager.SetCreateCategoryPromptOpen(false);
+
+            if (!menu.TryOpen())
+            {
+                HandbookCategoryManager.SetCreateCategoryPromptOpen(false);
+            }
+        }
+
+        private static void OnCategoryMenuCreate(GuiDialogHandbook dialog)
+        {
             string searchText = CurrentSearchTextField?.GetValue(dialog) as string;
             if (string.IsNullOrWhiteSpace(searchText) && OverviewGuiField?.GetValue(dialog) is GuiComposer overview)
             {
@@ -2150,24 +2177,51 @@ namespace Enhanced_Handbook
             if (string.IsNullOrWhiteSpace(searchText))
             {
                 ShowCreateCategoryPrompt(dialog);
-                return true;
+                return;
             }
 
             if (searchText.IndexOf('#') < 0)
             {
                 List<string> currentPageCodes = HandbookCategoryManager.CaptureCurrentPageCodes(dialog);
                 ShowCreateCategoryPrompt(dialog, searchText, currentPageCodes);
-                return true;
+                return;
             }
 
+            // "#name words" in the search box still creates or updates a tab directly.
             if (!HandbookCategoryManager.TryExecuteCategoryCreateCommand(searchText))
             {
-                return false;
+                return;
             }
 
             HandbookCategoryManager.ClientApi?.Gui?.PlaySound("menubutton_press");
             RefreshActiveTab(dialog, clearSearch: true);
-            return true;
+        }
+
+        private static void ConfirmDeleteCurrentCategory(GuiDialogHandbook dialog)
+        {
+            ICoreClientAPI api = HandbookCategoryManager.ClientApi;
+            if (api?.Gui == null || !HandbookCategoryManager.CanModifyCurrentCategory(dialog))
+            {
+                return;
+            }
+
+            string tabName = HandbookCategoryManager.GetTabDisplayName(dialog.currentCatgoryCode) ?? dialog.currentCatgoryCode;
+            string text = string.Format(HandbookCategoryManager.GetDeleteCategoryConfirmText(), tabName);
+
+            GuiDialogConfirm confirm = new(api, text, confirmed =>
+            {
+                if (confirmed && HandbookCategoryManager.TryExecuteCategoryDeleteCommand(dialog))
+                {
+                    api.Gui.PlaySound("menubutton_press");
+                }
+            });
+
+            HandbookCategoryManager.SetCreateCategoryPromptOpen(true);
+            confirm.OnClosed += () => HandbookCategoryManager.SetCreateCategoryPromptOpen(false);
+            if (!confirm.TryOpen())
+            {
+                HandbookCategoryManager.SetCreateCategoryPromptOpen(false);
+            }
         }
 
         private static void ShowCreateCategoryPrompt(GuiDialogHandbook dialog, string searchText = null, List<string> currentPageCodes = null)
@@ -2244,10 +2298,17 @@ namespace Enhanced_Handbook
             }
 
             string categoryCode = dialog.currentCatgoryCode;
-            if (!HandbookCategoryManager.ShouldHandleRename(dialog))
+            if (!HandbookCategoryManager.CanModifyCurrentCategory(dialog))
             {
                 return;
             }
+
+            // With a search typed, Modify can also add the current results to the tab.
+            string searchText = CaptureActiveSearchText(dialog);
+            bool showAddResultsToggle = !string.IsNullOrWhiteSpace(searchText) && searchText.IndexOf('#') < 0;
+            List<string> capturedCodes = showAddResultsToggle
+                ? HandbookCategoryManager.CaptureCurrentPageCodes(dialog)?.Where(code => !string.IsNullOrWhiteSpace(code)).ToList() ?? new List<string>()
+                : new List<string>();
 
             string initialValue = HandbookCategoryManager.GetTabDisplayName(categoryCode);
             if (initialValue == null)
@@ -2277,25 +2338,36 @@ namespace Enhanced_Handbook
                         return;
                     }
 
-                    if (!HandbookCategoryManager.TryRenameCategory(categoryCode, unquotedName, out string newCategoryCode))
+                    bool renamed = HandbookCategoryManager.TryRenameCategory(categoryCode, unquotedName, out string newCategoryCode);
+                    string targetCode = renamed && !string.IsNullOrEmpty(newCategoryCode) ? newCategoryCode : categoryCode;
+
+                    bool addedResults = false;
+                    if (result.AddCurrentSearchResults && capturedCodes.Count > 0)
+                    {
+                        addedResults = HandbookCategoryManager.TryAddPagesToCategory(targetCode, capturedCodes);
+                    }
+
+                    if (!renamed && !addedResults)
                     {
                         return;
                     }
 
                     api.Gui.PlaySound("menubutton_press");
-
-                    if (!string.IsNullOrEmpty(newCategoryCode))
+                    dialog.currentCatgoryCode = targetCode;
+                    if (addedResults)
                     {
-                        dialog.currentCatgoryCode = newCategoryCode;
+                        RefreshActiveTab(dialog, clearSearch: true);
                     }
                 },
-                HandbookCategoryManager.GetRenameCategoryPromptTitle(),
+                HandbookCategoryManager.GetModifyCategoryPromptTitle(),
                 HandbookCategoryManager.GetCreateCategoryPromptMessage(),
                 HandbookCategoryManager.GetCreateCategoryPromptPlaceholder(),
                 HandbookCategoryManager.GetCreateCategoryPromptOkText(),
                 HandbookCategoryManager.GetCreateCategoryPromptCancelText(),
                 "handbookcategories-renameprompt",
-                initialValue);
+                initialValue,
+                showAddResultsToggle: showAddResultsToggle,
+                addResultsDefaultState: false);
 
             HandbookCategoryManager.SetCreateCategoryPromptOpen(true);
             prompt.OnClosed += () => HandbookCategoryManager.SetCreateCategoryPromptOpen(false);

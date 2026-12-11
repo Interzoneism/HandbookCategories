@@ -1,4 +1,6 @@
 {
+  "button-category": "Kategória",
+  "dialog-category-menu-title": "Kategória",
   "button-create-category": "Vytvoriť kategóriu",
   "button-delete-category": "Vymazať kategóriu",
   "button-rename-category": "Premenovať kategóriu",

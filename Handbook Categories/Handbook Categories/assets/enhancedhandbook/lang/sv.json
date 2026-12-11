@@ -1,4 +1,6 @@
 {
+  "button-category": "Kategori",
+  "dialog-category-menu-title": "Kategori",
   "button-create-category": "Skapa kategori",
   "button-delete-category": "Radera kategori",
   "button-rename-category": "Byt namn på kategori",

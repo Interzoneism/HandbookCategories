@@ -1,4 +1,6 @@
 {
+  "button-category": "Kategori",
+  "dialog-category-menu-title": "Kategori",
   "button-create-category": "Kategori oluştur",
   "button-delete-category": "Kategoriyi sil",
   "button-rename-category": "Kategoriyi Yeniden Adlandır",

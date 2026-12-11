@@ -1,4 +1,6 @@
 {
+  "button-category": "カテゴリ",
+  "dialog-category-menu-title": "カテゴリ",
   "button-create-category": "カテゴリを作成",
   "button-delete-category": "カテゴリを削除",
   "button-rename-category": "カテゴリの名前を変更",

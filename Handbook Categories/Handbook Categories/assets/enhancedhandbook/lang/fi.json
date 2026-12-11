@@ -1,4 +1,6 @@
 {
+  "button-category": "Luokka",
+  "dialog-category-menu-title": "Luokka",
   "button-create-category": "Luo luokka",
   "button-delete-category": "Poista luokka",
   "button-rename-category": "Nimeä luokka uudelleen",

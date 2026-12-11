@@ -217,6 +217,63 @@ public sealed class HandbookCategoryManagerGroupTests
     }
 
     [Fact]
+    public void ShouldHidePageForCategoryHidesSubgroupMembersInsideOpenBroadGroup()
+    {
+        Type managerType = typeof(Handbook_CategoriesModSystem).Assembly.GetType("Enhanced_Handbook.HandbookCategoryManager", throwOnError: true)!;
+        Type groupType = typeof(Handbook_CategoriesModSystem).Assembly.GetType("Enhanced_Handbook.GroupHandbookPage", throwOnError: true)!;
+        MethodInfo method = managerType.GetMethod("ShouldHidePageForCategory", BindingFlags.NonPublic | BindingFlags.Static)!;
+        FieldInfo groupsByMemberPageField = managerType.GetField("groupsByMemberPage", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var helmetPage = new TestHandbookPage("item-helmet", "stack", "Helmet");
+        var bootsPage = new TestHandbookPage("item-boots", "stack", "Boots");
+        var cloakPage = new TestHandbookPage("item-cloak", "stack", "Cloak");
+        object CreateGroup(string pageCode, string hiddenCode, string displayCode, string name, TestHandbookPage[] members) => Activator.CreateInstance(
+            groupType,
+            BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public,
+            binder: null,
+            args: new object[] { pageCode, hiddenCode, displayCode, name, members },
+            culture: null)!;
+
+        // Broad group "Clothes" in the tab, with an "Armor set" subgroup shown inside it.
+        object broadGroup = CreateGroup("group-clothes", "hidden-clothes", "handbookcategories-everything-groups", "Clothes", new[] { helmetPage, bootsPage, cloakPage });
+        object subGroup = CreateGroup("group-set", "hidden-set", "hidden-clothes", "Armor set", new[] { helmetPage, bootsPage });
+
+        IDictionary groupsByMemberPage = (IDictionary)groupsByMemberPageField.GetValue(null)!;
+        void Register(TestHandbookPage page, params object[] groups)
+        {
+            object list = Activator.CreateInstance(typeof(List<>).MakeGenericType(groupType))!;
+            foreach (object group in groups)
+            {
+                ((IList)list).Add(group);
+            }
+
+            groupsByMemberPage[page] = list;
+        }
+
+        Register(helmetPage, subGroup, broadGroup);
+        Register(bootsPage, subGroup, broadGroup);
+        Register(cloakPage, broadGroup);
+
+        try
+        {
+            bool Hide(TestHandbookPage page, string category) => (bool)method.Invoke(null, new object[] { page, category })!;
+
+            // Inside the broad group: subgroup members are folded into the subgroup, loose items show.
+            Assert.True(Hide(helmetPage, "hidden-clothes"));
+            Assert.False(Hide(cloakPage, "hidden-clothes"));
+            // Inside the subgroup its own members show.
+            Assert.False(Hide(helmetPage, "hidden-set"));
+            // In the tab everything is folded into the broad group.
+            Assert.True(Hide(cloakPage, "handbookcategories-everything-groups"));
+        }
+        finally
+        {
+            groupsByMemberPage.Remove(helmetPage);
+            groupsByMemberPage.Remove(bootsPage);
+            groupsByMemberPage.Remove(cloakPage);
+        }
+    }
+
+    [Fact]
     public void BuildEverythingGroupsCategoryPagesKeepsUserConfiguredSingletonGroup()
     {
         Type managerType = typeof(Handbook_CategoriesModSystem).Assembly.GetType("Enhanced_Handbook.HandbookCategoryManager", throwOnError: true)!;

@@ -1,4 +1,6 @@
 {
+  "button-category": "Kategoria",
+  "dialog-category-menu-title": "Kategoria",
   "button-create-category": "Utwórz kategorię",
   "button-delete-category": "Usuń kategorię",
   "button-rename-category": "Zmień nazwę kategorii",

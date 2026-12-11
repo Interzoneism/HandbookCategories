@@ -1,4 +1,6 @@
 {
+  "button-category": "Kategooria",
+  "dialog-category-menu-title": "Kategooria",
   "button-create-category": "Loo kategooria",
   "button-delete-category": "Kustuta kategooria",
   "button-rename-category": "Nimeta kategooria ümber",

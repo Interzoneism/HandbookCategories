@@ -1,4 +1,6 @@
 {
+  "button-category": "Kategorija",
+  "dialog-category-menu-title": "Kategorija",
   "button-create-category": "Ustvari kategorijo",
   "button-delete-category": "Izbriši kategorijo",
   "button-rename-category": "Preimenuj kategorijo",

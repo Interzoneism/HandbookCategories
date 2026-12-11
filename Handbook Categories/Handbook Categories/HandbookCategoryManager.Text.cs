@@ -24,6 +24,58 @@ namespace Enhanced_Handbook
             return Lang.Get(CreateCategoryButtonTranslationKey);
         }
 
+        /// <summary>Label of the handbook's "Category" button, which opens the category menu.</summary>
+        internal static string GetCategoryButtonText()
+        {
+            return LangOr("enhancedhandbook:button-category", "Category");
+        }
+
+        internal static string GetCategoryMenuTitle()
+        {
+            return LangOr("enhancedhandbook:dialog-category-menu-title", "Category");
+        }
+
+        internal static string GetCategoryMenuCreateText()
+        {
+            return LangOr("enhancedhandbook:menu-category-create", "Create a new one");
+        }
+
+        internal static string GetCategoryMenuModifyText()
+        {
+            return LangOr("enhancedhandbook:menu-category-modify", "Modify current one");
+        }
+
+        internal static string GetCategoryMenuDeleteText()
+        {
+            return LangOr("enhancedhandbook:menu-category-delete", "Delete current one");
+        }
+
+        internal static string GetCategoryMenuCurrentTabText()
+        {
+            return LangOr("enhancedhandbook:menu-category-current", "Current tab: {0}");
+        }
+
+        internal static string GetCategoryMenuNoEditableTabText()
+        {
+            return LangOr("enhancedhandbook:menu-category-not-editable", "Open one of your own tabs to modify or delete it.");
+        }
+
+        internal static string GetDeleteCategoryConfirmText()
+        {
+            return LangOr("enhancedhandbook:dialog-delete-category-confirm", "Delete the tab \"{0}\"? The items stay in the handbook.");
+        }
+
+        internal static string GetModifyCategoryPromptTitle()
+        {
+            return LangOr("enhancedhandbook:dialog-modify-category-title", "Modify the current category");
+        }
+
+        private static string LangOr(string key, string fallback)
+        {
+            string text = Lang.GetMatchingIfExists(key);
+            return string.IsNullOrWhiteSpace(text) ? fallback : text;
+        }
+
         internal static string GetUpdateCategoryButtonText()
         {
             return Lang.Get(UpdateCategoryButtonTranslationKey);
@@ -122,7 +174,7 @@ namespace Enhanced_Handbook
         {
             string text = Lang.GetMatchingIfExists(CreateCategoryTooltipTranslationKey);
             return string.IsNullOrWhiteSpace(text)
-                ? "Hold CTRL to delete the currently selected category\nHold SHIFT to rename the currently selected category"
+                ? "Create a new category, or modify or delete the open one"
                 : text;
         }
 

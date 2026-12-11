@@ -1,4 +1,6 @@
 {
+  "button-category": "分類",
+  "dialog-category-menu-title": "分類",
   "button-create-category": "建立分類",
   "button-delete-category": "刪除分類",
   "button-rename-category": "重命名類別",
