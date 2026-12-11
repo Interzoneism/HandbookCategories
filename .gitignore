@@ -15,7 +15,7 @@ Handbook Categories/Decompiled_VS_1.22_SourceCode/
 refcode 1.21/
 Vintage Story API 1.22.6/
 Enhanced Handbook.Tests/
-assets/
+Vintage Story 1.22.6 assets/
 
 # Mono auto generated files
 mono_crash.*
@@ -365,3 +365,4 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+Handbook Categories/ZZCakeBuild/CakeBuild.csproj.lscache
