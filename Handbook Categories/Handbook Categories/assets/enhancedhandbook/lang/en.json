@@ -97,7 +97,7 @@
   "option-categories-hideblocksitems": "Hide the Blocks & Items tab",
   "option-categories-hideguides": "Hide the Guides tab",
   "action-categories-premade": "Add ready-made tabs",
-  "action-categories-premade-tooltip": "Replaces your tabs with Tools, Weapons, Armor, Clothes, Food, Farming, Building and more.",
+  "action-categories-premade-tooltip": "Replaces your tabs with 8 ready-made ones: Tools, Weapons and Armor, Clothes, Health, Food and Cooking, Farming and Animals, Travel, Machines and Power.",
   "feature-groups": "Item groups",
   "feature-groups-desc": "Folds variants (every wood, stone, colour) into one row you can open.",
   "feature-groups-tooltip": "SHIFT-click an item to group it with similar items. SHIFT-click a group to dissolve it.\nCTRL+SHIFT-click groups only the clicked item. Drag items in or out of a group to change it.",
@@ -113,5 +113,9 @@
   "feature-wheelscroll-desc": "Hover a cycling recipe or ingredient and scroll to step through it.",
   "feature-wheelscroll-tooltip": "While the mouse is over a cycling recipe, the wheel steps through it instead of scrolling the page.\nOver one crafting grid cell it cycles that ingredient. Elsewhere on the grid it switches recipes.",
   "group-armor-set": "Armor Set",
-  "group-part": "{0} ({1}/{2})"
+  "group-part": "{0} ({1}/{2})",
+  "tab-weapons-and-armor": "Weapons and Armor",
+  "tab-food-and-cooking": "Food and Cooking",
+  "tab-farming-and-animals": "Farming and Animals",
+  "tab-machines-and-power": "Machines and Power"
 }

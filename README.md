@@ -63,7 +63,7 @@ All commands are prefixed with `.` (dot) in the in-game chat.
 | `.categorymod <category> <words…>` | Adds match or forbidden words to a category (creates the category if it doesn't exist). |
 | `.categorymoddelete <category>` | Deletes a category, or pass `all` to clear all custom categories. |
 | `.categorymodsave <category>` | Copies a ready-to-paste `.categorymod` command for the named category to your clipboard. |
-| `.categorymoddefault` | Restores the built-in default categories (Tools, Weapons, Armor, etc.). |
+| `.categorymoddefault` | Restores the built-in default categories (Tools, Weapons and Armor, Clothes, Health, Food and Cooking, Farming and Animals, Travel, Machines and Power). |
 
 ### `.categorymod` syntax
 

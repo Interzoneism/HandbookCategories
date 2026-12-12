@@ -498,7 +498,8 @@ namespace Enhanced_Handbook
             {
                 HashSet<string> defaultNames = new(HandbookCategoriesConfig.CreateDefaultCategories()
                     .Where(entry => !string.IsNullOrWhiteSpace(entry?.Name))
-                    .Select(entry => entry.Name), StringComparer.OrdinalIgnoreCase);
+                    .Select(entry => entry.Name)
+                    .Concat(HandbookCategoriesConfig.LegacyDefaultCategoryNames), StringComparer.OrdinalIgnoreCase);
 
                 int removed = config.Categories.RemoveAll(entry => entry != null && !defaultNames.Contains(entry.Name ?? string.Empty));
 

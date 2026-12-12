@@ -1,10 +1,12 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
 using Vintagestory.API.Config;
+using Vintagestory.API.Util;
 using Vintagestory.GameContent;
 
 namespace Enhanced_Handbook
@@ -107,11 +109,11 @@ namespace Enhanced_Handbook
             new GroupedRecipesBroadCategory("weapons", "Weapons",
                 codes: new[] { "spear", "blade", "sword", "falx", "bow", "arrow", "sling", "club", "bullet", "bullets", "firearm", "musket", "pistol", "crossbow", "bolt", "javelin", "pike", "halberd", "poleaxe", "warhammer", "mace", "beenade", "bomb", "scrapweaponkit", "strawdummy", "snowball", "throwingknife" },
                 prefixes: Array.Empty<string>(),
-                defaultCategories: new[] { "Weapons" }),
+                defaultCategories: new[] { "Weapons and Armor" }),
             new GroupedRecipesBroadCategory("armor", "Armor and shields",
                 codes: new[] { "armor", "shield", "helmet", "gambeson", "brigandine" },
                 prefixes: Array.Empty<string>(),
-                defaultCategories: new[] { "Armor" }),
+                defaultCategories: Array.Empty<string>()),
             new GroupedRecipesBroadCategory("clothing", "Clothing",
                 codes: new[] { "clothes", "clothing", "cape", "cloak", "hat", "boots", "gloves", "mask", "necklace", "amulet", "ring" },
                 prefixes: Array.Empty<string>(),
@@ -123,11 +125,11 @@ namespace Enhanced_Handbook
             new GroupedRecipesBroadCategory("food", "Food and cooking",
                 codes: new[] { "dough", "crock", "pie", "meal", "rawcheese", "cheese", "vegetable", "bowl", "jug", "pot", "cookingpot", "claypot", "roller", "fruitpress", "oven", "cauldron", "kettle", "churn", "bread", "flour", "jam", "salt" },
                 prefixes: Array.Empty<string>(),
-                defaultCategories: new[] { "Kitchenware", "Cooking" }),
+                defaultCategories: new[] { "Food and Cooking" }),
             new GroupedRecipesBroadCategory("farming", "Farming and animals",
                 codes: new[] { "seeds", "henbox", "trough", "skep", "hay", "strawbedding", "baskettrap", "trapcrate", "hoovedwearables", "saddle", "bridle", "saddlebags", "fishingrod", "cage", "animalcage", "beehive", "nestbox", "feeder", "planter", "flowerpot", "compost", "farmland" },
                 prefixes: Array.Empty<string>(),
-                defaultCategories: new[] { "Farming", "Livestock", "Beekeeping", "Pets and Mounts" }),
+                defaultCategories: new[] { "Farming and Animals" }),
             new GroupedRecipesBroadCategory("travel", "Travel and transport",
                 codes: new[] { "boat", "boatseat", "oar", "anchor", "ratlines", "raft", "glider", "signpost", "cart", "wagon", "returnbase", "returndeath", "basereturnteleporter", "corpsereturnteleporter", "tobtlocator", "translocator", "nightvisiondevice", "nightvisionupgrades", "map", "figurehead" },
                 prefixes: Array.Empty<string>(),
@@ -135,7 +137,7 @@ namespace Enhanced_Handbook
             new GroupedRecipesBroadCategory("machines", "Machines and power",
                 codes: new[] { "angledgears", "archimedesscrew", "brake", "clutch", "helvehammer", "helvehammerbase", "largegear3", "largegearsection", "pounder", "pulverizerframe", "pulverizertoggle", "sail", "transmission", "windmillrotor", "woodenaxle", "woodentoggle", "axle", "chute", "hopper", "quern", "condenser", "verticalboiler", "resonator", "riftward", "lightningrod", "bloomerybase", "bloomerychimney", "forge", "kiln", "doorkiln", "anvil", "steamengine", "boiler", "cokeoven", "crucible" },
                 prefixes: Array.Empty<string>(),
-                defaultCategories: new[] { "Power" }),
+                defaultCategories: new[] { "Machines and Power" }),
             new GroupedRecipesBroadCategory("lighting", "Lighting",
                 codes: new[] { "torch", "torchholder", "oillamp", "lantern", "candle", "chandelier", "lamp", "brazier", "firepit" },
                 prefixes: Array.Empty<string>(),
@@ -147,7 +149,7 @@ namespace Enhanced_Handbook
             new GroupedRecipesBroadCategory("building", "Stone, brick and glass",
                 codes: new[] { "brickcourse", "brickslabs", "claybricks", "claybrickchimney", "stonebricks", "stonebrickslab", "cobblestone", "cobblestonefan", "cobblestoneslab", "drystone", "rockpolished", "polishedrockslab", "glass", "glasspane", "glassslab", "quartzslab", "slab", "stairs", "stonepath", "stonepathslab", "stonepathstairs", "plaster", "rammed", "cob", "packeddirt", "drypackeddirt", "mudbrick", "mudbrickslab", "diamond", "metalblock", "refractorybricks", "refractorybrickgrating", "chimney", "wall", "pillar", "window" },
                 prefixes: new[] { "brick", "stonebrick", "cobblestone", "glass", "polished" },
-                defaultCategories: new[] { "Construction" }),
+                defaultCategories: Array.Empty<string>()),
             new GroupedRecipesBroadCategory("wood", "Wood blocks",
                 codes: new[] { "planks", "plankslab", "debarkedlog", "woodenpath", "supportbeam", "beam", "stackedbamboo", "stickslayer", "log", "woodstairs", "plankstairs" },
                 prefixes: Array.Empty<string>(),
@@ -219,12 +221,57 @@ namespace Enhanced_Handbook
                 .ToArray();
         }
 
-        private static int ClassifyGroupedRecipesPage(GuiHandbookItemStackPage page, WordCategoryDefinition[][] fallbackMatchers)
+        // Tool types (EnumTool names) that count as weapons; Shield counts as armor and every other
+        // tool type as a tool. Compared by name so new or missing enum values can't break the build.
+        private static readonly HashSet<string> GroupedRecipesWeaponToolTypes = new(StringComparer.OrdinalIgnoreCase)
         {
-            string path = page.Stack?.Collectible?.Code?.Path?.ToLowerInvariant() ?? string.Empty;
+            "Sword", "Spear", "Bow", "Sling", "Firearm", "Crossbow", "Javelin", "Pike", "Club", "Mace",
+            "Warhammer", "Poleaxe", "Halberd", "Polearm", "Staff"
+        };
+
+        private static readonly string[] GroupedRecipesDoorClassWords = { "Door", "Fence", "Gate", "Ladder" };
+        private static readonly string[] GroupedRecipesLightClassWords = { "Torch", "Lantern", "Lamp", "Candle", "Chandelier" };
+        private static readonly string[] GroupedRecipesStorageClassWords =
+        {
+            "Container", "Chest", "Crate", "Barrel", "Shelf", "Display", "Rack", "Storage", "Vessel", "Cabinet", "Basket"
+        };
+
+        private static int GetGroupedRecipesCategoryIndex(string key)
+        {
+            for (int i = 0; i < GroupedRecipesBroadCategories.Length; i++)
+            {
+                if (string.Equals(GroupedRecipesBroadCategories[i].Key, key, StringComparison.Ordinal))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        /// <summary>
+        /// Sorts a recipe page into a broad category. Mods mostly don't follow vanilla's code names,
+        /// so what the item *is* comes first (tool type, wearable slot, food, healing, bag), then
+        /// vanilla's code names, then what the block does (doors, mechanical power, light, storage),
+        /// then the default category word lists, then the block material, and last "is this item used
+        /// to craft other things" (crafting materials). Anything left is "Other".
+        /// </summary>
+        private static int ClassifyGroupedRecipesPage(
+            GuiHandbookItemStackPage page,
+            WordCategoryDefinition[][] fallbackMatchers,
+            GroupedRecipesIngredientIndex ingredients)
+        {
+            CollectibleObject collectible = page.Stack?.Collectible;
+            string path = collectible?.Code?.Path?.ToLowerInvariant() ?? string.Empty;
             string[] words = path.Split('-');
             string first = words[0];
             GroupedRecipesBroadCategory[] categories = GroupedRecipesBroadCategories;
+
+            int byProperties = ClassifyGroupedRecipesByItemProperties(page.Stack, collectible);
+            if (byProperties >= 0)
+            {
+                return byProperties;
+            }
 
             for (int i = 0; i < categories.Length; i++)
             {
@@ -243,6 +290,12 @@ namespace Enhanced_Handbook
                         return i;
                     }
                 }
+            }
+
+            int byBlock = ClassifyGroupedRecipesByBlockBehaviour(page.Stack, collectible as Block);
+            if (byBlock >= 0)
+            {
+                return byBlock;
             }
 
             for (int i = 0; i < categories.Length; i++)
@@ -268,7 +321,287 @@ namespace Enhanced_Handbook
                 }
             }
 
+            int byMaterial = ClassifyGroupedRecipesByBlockMaterial(collectible as Block);
+            if (byMaterial >= 0)
+            {
+                return byMaterial;
+            }
+
+            if (collectible is Item && ingredients != null && ingredients.IsUsedAsIngredient(collectible.Code))
+            {
+                return GetGroupedRecipesCategoryIndex("materials");
+            }
+
             return categories.Length;
+        }
+
+        /// <summary>
+        /// The item codes that grid recipes take as ingredients. Read by reflection because the
+        /// recipe ingredient API was renamed between game versions (resolvedIngredients /
+        /// ResolvedIngredients, fields / properties); a missing member just means no materials hint.
+        /// </summary>
+        private sealed class GroupedRecipesIngredientIndex
+        {
+            private readonly HashSet<AssetLocation> exactCodes = new();
+            private readonly List<AssetLocation> wildcardCodes = new();
+
+            internal static GroupedRecipesIngredientIndex Build(IEnumerable<GridRecipe> recipes)
+            {
+                var index = new GroupedRecipesIngredientIndex();
+                if (recipes == null)
+                {
+                    return index;
+                }
+
+                var seenWildcards = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                try
+                {
+                    foreach (GridRecipe recipe in recipes)
+                    {
+                        if (recipe == null || ReadMember(recipe, "ResolvedIngredients", "resolvedIngredients") is not IEnumerable list)
+                        {
+                            continue;
+                        }
+
+                        foreach (object ingredient in list)
+                        {
+                            if (ingredient == null
+                                || !string.Equals(ReadMember(ingredient, "Type")?.ToString(), "Item", StringComparison.Ordinal)
+                                || ReadMember(ingredient, "Code") is not AssetLocation code
+                                || string.IsNullOrEmpty(code.Path))
+                            {
+                                continue;
+                            }
+
+                            if (code.Path.IndexOf('*') >= 0 || code.Path.StartsWith("@", StringComparison.Ordinal))
+                            {
+                                if (seenWildcards.Add(code.ToString()))
+                                {
+                                    index.wildcardCodes.Add(code);
+                                }
+                            }
+                            else
+                            {
+                                index.exactCodes.Add(code);
+                            }
+                        }
+                    }
+                }
+                catch (Exception)
+                {
+                    // Keep whatever was collected; this is only a hint.
+                }
+
+                return index;
+            }
+
+            internal bool IsUsedAsIngredient(AssetLocation code)
+            {
+                if (code == null)
+                {
+                    return false;
+                }
+
+                if (exactCodes.Contains(code))
+                {
+                    return true;
+                }
+
+                foreach (AssetLocation wildcard in wildcardCodes)
+                {
+                    try
+                    {
+                        if (WildcardUtil.Match(wildcard, code))
+                        {
+                            return true;
+                        }
+                    }
+                    catch (Exception)
+                    {
+                        // A broken pattern from some mod; skip it.
+                    }
+                }
+
+                return false;
+            }
+
+            private static readonly Dictionary<(Type, string), System.Reflection.MemberInfo> MemberCache = new();
+
+            private static object ReadMember(object target, params string[] names)
+            {
+                Type type = target.GetType();
+                foreach (string name in names)
+                {
+                    if (!MemberCache.TryGetValue((type, name), out System.Reflection.MemberInfo member))
+                    {
+                        const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public;
+                        member = (System.Reflection.MemberInfo)type.GetProperty(name, flags) ?? type.GetField(name, flags);
+                        MemberCache[(type, name)] = member;
+                    }
+
+                    switch (member)
+                    {
+                        case System.Reflection.PropertyInfo property:
+                            return property.GetValue(target);
+                        case System.Reflection.FieldInfo field:
+                            return field.GetValue(target);
+                    }
+                }
+
+                return null;
+            }
+        }
+
+        private static int ClassifyGroupedRecipesByItemProperties(ItemStack stack, CollectibleObject collectible)
+        {
+            if (collectible == null)
+            {
+                return -1;
+            }
+
+            try
+            {
+                if (collectible.Tool.HasValue)
+                {
+                    string tool = collectible.Tool.Value.ToString();
+                    if (string.Equals(tool, "Shield", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return GetGroupedRecipesCategoryIndex("armor");
+                    }
+
+                    return GetGroupedRecipesCategoryIndex(GroupedRecipesWeaponToolTypes.Contains(tool) ? "weapons" : "tools");
+                }
+
+                if (collectible.Attributes?["backpack"]?.Exists == true)
+                {
+                    return GetGroupedRecipesCategoryIndex("storage");
+                }
+
+                CollectibleBehaviorWearable wearable = collectible.GetCollectibleBehavior<CollectibleBehaviorWearable>(true);
+                if (wearable != null && stack != null)
+                {
+                    EnumCharacterDressType dressType = wearable.GetDressType(new DummySlot(stack));
+                    if (dressType != EnumCharacterDressType.Unknown)
+                    {
+                        return GetGroupedRecipesCategoryIndex(dressType.ToString().StartsWith("Armor", StringComparison.Ordinal) ? "armor" : "clothing");
+                    }
+                }
+
+                if (collectible.Attributes?["health"]?.Exists == true
+                    || collectible.CollectibleBehaviors?.Any(behavior => behavior?.GetType().Name.IndexOf("Healing", StringComparison.OrdinalIgnoreCase) >= 0) == true)
+                {
+                    return GetGroupedRecipesCategoryIndex("health");
+                }
+
+                if (collectible.NutritionProps != null)
+                {
+                    return GetGroupedRecipesCategoryIndex("food");
+                }
+            }
+            catch (Exception)
+            {
+                // A mod's item can throw from its own overrides; fall through to the code names.
+            }
+
+            return -1;
+        }
+
+        private static int ClassifyGroupedRecipesByBlockBehaviour(ItemStack stack, Block block)
+        {
+            if (block == null)
+            {
+                return -1;
+            }
+
+            try
+            {
+                string className = block.GetType().Name;
+                bool doorBehaviour = block.BlockBehaviors?.Any(behavior =>
+                    behavior != null && behavior.GetType().Name.IndexOf("Door", StringComparison.OrdinalIgnoreCase) >= 0) == true;
+                if (doorBehaviour || ContainsAnyWord(className, GroupedRecipesDoorClassWords))
+                {
+                    return GetGroupedRecipesCategoryIndex("doors");
+                }
+
+                if (block.BlockEntityBehaviors?.Any(behavior =>
+                        behavior?.Name != null && behavior.Name.StartsWith("MP", StringComparison.Ordinal)) == true)
+                {
+                    return GetGroupedRecipesCategoryIndex("machines");
+                }
+
+                byte[] light = null;
+                try
+                {
+                    light = block.GetLightHsv(capi?.World?.BlockAccessor, null, stack);
+                }
+                catch (Exception)
+                {
+                    light = null;
+                }
+
+                if ((light != null && light.Length > 2 && light[2] > 0) || ContainsAnyWord(className, GroupedRecipesLightClassWords))
+                {
+                    return GetGroupedRecipesCategoryIndex("lighting");
+                }
+
+                if (ContainsAnyWord(block.EntityClass, GroupedRecipesStorageClassWords)
+                    || ContainsAnyWord(className, GroupedRecipesStorageClassWords))
+                {
+                    return GetGroupedRecipesCategoryIndex("storage");
+                }
+            }
+            catch (Exception)
+            {
+                // Ignore odd modded blocks and let the later rules decide.
+            }
+
+            return -1;
+        }
+
+        private static int ClassifyGroupedRecipesByBlockMaterial(Block block)
+        {
+            if (block == null)
+            {
+                return -1;
+            }
+
+            switch (block.BlockMaterial.ToString())
+            {
+                case "Wood":
+                    return GetGroupedRecipesCategoryIndex("wood");
+                case "Brick":
+                case "Ceramic":
+                case "Glass":
+                case "Metal":
+                    return GetGroupedRecipesCategoryIndex("building");
+                case "Stone":
+                case "Soil":
+                case "Gravel":
+                case "Sand":
+                    // Stone is also the default material, so only plain blocks without a block
+                    // entity count; a modded machine or gadget would otherwise land here.
+                    return string.IsNullOrEmpty(block.EntityClass) ? GetGroupedRecipesCategoryIndex("building") : -1;
+                default:
+                    return -1;
+            }
+        }
+
+        private static bool ContainsAnyWord(string text, string[] words)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                return false;
+            }
+
+            foreach (string word in words)
+            {
+                if (text.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static GroupedRecipesPlan BuildGroupedRecipesPlan(List<GuiHandbookPage> allPages)
@@ -281,11 +614,12 @@ namespace Enhanced_Handbook
             }
 
             WordCategoryDefinition[][] fallbackMatchers = BuildGroupedRecipesFallbackMatchers();
+            GroupedRecipesIngredientIndex ingredients = GroupedRecipesIngredientIndex.Build(capi?.World?.GridRecipes);
             int otherIndex = GroupedRecipesBroadCategories.Length;
             var broadIndexByPage = new Dictionary<GuiHandbookPage, int>();
             foreach (GuiHandbookItemStackPage page in recipePages)
             {
-                broadIndexByPage[page] = ClassifyGroupedRecipesPage(page, fallbackMatchers);
+                broadIndexByPage[page] = ClassifyGroupedRecipesPage(page, fallbackMatchers, ingredients);
             }
 
             // Detailed groups (armor sets, variant families, taxonomy twins) from the recipe pages
