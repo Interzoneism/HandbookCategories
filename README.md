@@ -22,8 +22,8 @@ Enhanced Handbook is built to be the handbook mod you add to any playthrough wit
 
 ### Optional (switch on in game)
 
-- **Your own tabs**: coloured category tabs, drag and drop, the Create Category button, `#name` search, ready-made tabs, and hiding the vanilla tabs.
-- **Item groups**: fold variants into one row, SHIFT/CTRL-click grouping, the Everything (Auto) tab (built automatically, so groups can't be made in it), and wood/stone/ceramic variant tabs.
+- **Your own tabs**: coloured category tabs, drag and drop, the Category button (create a new tab, or modify or delete the open one), `#name` search, ready-made tabs, and hiding the vanilla tabs.
+- **Item groups**: fold variants into one row, SHIFT/CTRL-click grouping, the Grouped Recipes tab (every grid-craftable item in broad groups like Tools, Weapons and Clothes with detailed subgroups inside; built automatically, so groups can't be made in it), and wood/stone/ceramic variant tabs.
 - **Recipes Only filter**: a button that lists only grid-craftable items.
 - **Mouse wheel recipe browsing**: scroll over a cycling recipe or ingredient to step through it.
 
@@ -63,7 +63,7 @@ All commands are prefixed with `.` (dot) in the in-game chat.
 | `.categorymod <category> <words…>` | Adds match or forbidden words to a category (creates the category if it doesn't exist). |
 | `.categorymoddelete <category>` | Deletes a category, or pass `all` to clear all custom categories. |
 | `.categorymodsave <category>` | Copies a ready-to-paste `.categorymod` command for the named category to your clipboard. |
-| `.categorymoddefault` | Restores the built-in default categories (Tools, Weapons, Armor, etc.). |
+| `.categorymoddefault` | Restores the built-in default categories (Tools, Weapons and Armor, Clothes, Health, Food and Cooking, Farming and Animals, Travel, Machines and Power). |
 
 ### `.categorymod` syntax
 
@@ -96,7 +96,7 @@ Key fields:
 | `disableTutorialTab` / `disableBlocksAndItemsTab` / `disableGuidesTab` | bool | `false` | Hide vanilla tabs (only while custom tabs are on). |
 | `enableGroups` | bool | `false` | Item groups and everything that goes with them. |
 | `enableGroupCreationHotkeys` | bool | `true` | SHIFT/CTRL-click group creation (when groups are on). |
-| `createEverythingGrouped` | bool | `true` | Everything (Auto) tab (when groups are on). |
+| `createEverythingGrouped` | bool | `true` | Grouped Recipes tab (when groups are on). |
 | `createVariantCategories` | bool | `false` | Wood/Stone/Ceramic variant tabs (when groups are on). |
 | `showRecipesOnlyButton` | bool | `false` | Show the Recipes Only button. |
 | `onlyGridPages` | bool | `false` | State of the Recipes Only button. |

@@ -28,7 +28,7 @@ namespace Enhanced_Handbook
         }
 
         /// <summary>
-        /// True for tabs the mod rebuilds from scratch (Everything (Auto) and the wood, stone and
+        /// True for tabs the mod rebuilds from scratch (Grouped Recipes and the wood, stone and
         /// ceramic variant tabs). Groups made or changed there would be dropped on the next
         /// rebuild, so group creation is refused in them. A group opened from one of these tabs
         /// counts as the tab itself.
@@ -1042,9 +1042,12 @@ namespace Enhanced_Handbook
 
         private static void RemoveEverythingGroupCategory()
         {
+            // Broad groups sit in the tab and their subgroups inside them, so match on the
+            // auto-group code prefix rather than the display category.
             List<GroupHandbookPage> existingGroups = activeGroupPages
                 .Where(group => group != null
-                    && string.Equals(group.DisplayCategoryCode, EverythingGroupsDisplayCategoryCode, StringComparison.Ordinal))
+                    && (IsGroupedRecipesGroup(group)
+                        || string.Equals(group.DisplayCategoryCode, EverythingGroupsDisplayCategoryCode, StringComparison.Ordinal)))
                 .ToList();
 
             foreach (GroupHandbookPage group in existingGroups)
@@ -1061,30 +1064,6 @@ namespace Enhanced_Handbook
             string displayKey = GetGroupDisplayKey(EverythingGroupsDisplayCategoryCode);
             groupPagesByDisplayCategory.Remove(displayKey);
         }
-        private static void CreateEverythingGroupsCategory(List<GuiHandbookPage> allPages)
-        {
-            if (allPages == null || allPages.Count == 0)
-            {
-                return;
-            }
-
-            // Which pages belong together only depends on the page list, and working it out is
-            // the slowest part of a rebuild, so reuse it until the handbook reloads its pages.
-            if (!ReferenceEquals(defaultGroupInfosSource, allPages)
-                || defaultGroupInfosSourceCount != allPages.Count
-                || defaultGroupInfos == null)
-            {
-                defaultGroupInfos = CollectDefaultHandbookGroupInfos(allPages);
-                defaultGroupInfosSource = allPages;
-                defaultGroupInfosSourceCount = allPages.Count;
-            }
-
-            List<VariantGroupCreationInfo> groupInfos = defaultGroupInfos;
-            List<GroupHandbookPage> createdGroups = RegisterVariantGroups(groupInfos, EverythingGroupsDisplayCategoryCode, null);
-
-            PopulateEverythingGroupsCategory(allPages, createdGroups);
-        }
-
         private static void PopulateEverythingGroupsCategory(List<GuiHandbookPage> allPages, List<GroupHandbookPage> createdGroups)
         {
             if (createdGroups == null || createdGroups.Count == 0)

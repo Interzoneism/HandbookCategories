@@ -27,23 +27,7 @@ namespace Enhanced_Handbook
             }
 
             SearchQuery searchQuery = PrepareSearchTerms(currentSearchText);
-            UpdateSearchCategoryContext(searchQuery);
             UpdateCreateButton(overviewGui, searchQuery, dialog);
-        }
-
-        private static void UpdateSearchCategoryContext(SearchQuery searchQuery)
-        {
-            searchTargetsExistingCategory = ShouldTargetExistingCategory(searchQuery);
-        }
-
-        private static bool ShouldTargetExistingCategory(SearchQuery searchQuery)
-        {
-            if (!searchQuery.HasCategoryName)
-            {
-                return false;
-            }
-
-            return DoesCategoryExist(searchQuery.CategoryName);
         }
 
         internal static bool TryExecuteCategoryCreateCommand(string searchText)
@@ -114,22 +98,6 @@ namespace Enhanced_Handbook
             return string.Concat(CategoryCodePrefix, sanitized);
         }
 
-        private static bool DoesCategoryExist(string categoryName)
-        {
-            string categoryCode = GetCategoryCodeFromDisplayName(categoryName);
-            if (string.IsNullOrEmpty(categoryCode))
-            {
-                return false;
-            }
-
-            if (displayNameByCategory.ContainsKey(categoryCode))
-            {
-                return true;
-            }
-
-            return TryGetCategoryConfig(categoryCode, out _, out _);
-        }
-
         private static void UpdateCreateButton(GuiComposer overviewGui, SearchQuery searchQuery, GuiDialogHandbook dialog)
         {
             if (overviewGui == null)
@@ -195,14 +163,26 @@ namespace Enhanced_Handbook
             return createCategoryPromptOpen;
         }
 
-        internal static bool TryExecuteCategoryDeleteCommand(GuiDialogHandbook dialog)
+        /// <summary>
+        /// True when the open tab is one of the player's own tabs (in the categories config), so
+        /// the Category menu can modify or delete it. Vanilla tabs, auto-built tabs and group
+        /// views are not.
+        /// </summary>
+        internal static bool CanModifyCurrentCategory(GuiDialogHandbook dialog)
         {
-            if (dialog == null || capi == null)
+            string categoryCode = dialog?.currentCatgoryCode;
+            if (!IsModCategoryCode(categoryCode) || IsGroupHiddenCategory(categoryCode) || IsAutoBuiltCategory(dialog, categoryCode))
             {
                 return false;
             }
 
-            if (!IsControlKeyHeld() || IsShiftKeyHeld())
+            return TryGetCategoryConfig(categoryCode, out _, out _);
+        }
+
+        /// <summary>Deletes the open tab (after the player confirmed it in the Category menu).</summary>
+        internal static bool TryExecuteCategoryDeleteCommand(GuiDialogHandbook dialog)
+        {
+            if (dialog == null || capi == null || !CanModifyCurrentCategory(dialog))
             {
                 return false;
             }
@@ -223,21 +203,6 @@ namespace Enhanced_Handbook
             string command = $".categorymoddelete {commandArgument}";
             capi.TriggerChatMessage(command);
             return true;
-        }
-
-        internal static bool ShouldHandleRename(GuiDialogHandbook dialog)
-        {
-            if (dialog == null)
-            {
-                return false;
-            }
-
-            if (!IsShiftKeyHeld() || IsControlKeyHeld())
-            {
-                return false;
-            }
-
-            return IsModCategoryCode(dialog.currentCatgoryCode);
         }
 
         internal static bool TryRenameCategory(string categoryCode, string newDisplayName, out string newCategoryCode)
@@ -403,23 +368,8 @@ namespace Enhanced_Handbook
                 return;
             }
 
-            string desiredText;
-            if (ShouldShowDeleteText(button))
-            {
-                desiredText = GetDeleteCategoryButtonText();
-            }
-            else if (ShouldShowRenameText(button))
-            {
-                desiredText = GetRenameCategoryButtonText();
-            }
-            else if (ShouldShowUpdateText())
-            {
-                desiredText = GetUpdateCategoryButtonText();
-            }
-            else
-            {
-                desiredText = GetCreateCategoryButtonText();
-            }
+            // The button always reads "Category" and opens the category menu.
+            string desiredText = GetCategoryButtonText();
 
             if (!string.Equals(button.Text, desiredText, StringComparison.Ordinal))
             {
@@ -468,33 +418,6 @@ namespace Enhanced_Handbook
                     bounds.CalcWorldBounds();
                 }
             }
-        }
-
-        private static bool ShouldShowDeleteText(GuiElementTextButton _)
-        {
-            if (!IsControlKeyHeld() || IsShiftKeyHeld())
-            {
-                return false;
-            }
-
-            string categoryCode = trackedHandbookDialog?.currentCatgoryCode;
-            return IsModCategoryCode(categoryCode);
-        }
-
-        private static bool ShouldShowRenameText(GuiElementTextButton _)
-        {
-            if (!IsShiftKeyHeld() || IsControlKeyHeld())
-            {
-                return false;
-            }
-
-            string categoryCode = trackedHandbookDialog?.currentCatgoryCode;
-            return IsModCategoryCode(categoryCode);
-        }
-
-        private static bool ShouldShowUpdateText()
-        {
-            return searchTargetsExistingCategory;
         }
 
         private static bool IsControlKeyHeld()
