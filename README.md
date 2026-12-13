@@ -16,7 +16,9 @@ Enhanced Handbook is built to be the handbook mod you add to any playthrough wit
 
 ### On by default (pure improvements)
 
+- **Recipe lookup keys**: hover any item (inventory, chest, a handbook list row or any item picture on a handbook page) and press **R** for its recipes or **U** for everything it is used in. Rebind them in the game's Controls settings. When BetterHandbook is installed, U is left to BetterHandbook.
 - **Smarter search**: best matches first, plus optional operators (`+word`, `!word`, `=code`, `%code`, `?word`).
+- **Mod search**: type `@mod` (a mod's id or part of its name, e.g. `@primitive`; `@game` for vanilla) to list everything from that mod. Modded item pages also get a "Show everything from ..." link. `uses:item` (what U types for you, `*` wildcards allowed, e.g. `uses:ingot-*`) lists everything made with an item. Both work in vanilla search mode too, and can be combined with other words.
 - **Faster handbook**: instant reopen and much faster "Created by" lists (skipped when BetterHandbook is installed).
 - **Stability fixes**: a broken patch or search error falls back to vanilla instead of breaking the handbook.
 

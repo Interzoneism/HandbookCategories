@@ -22,6 +22,7 @@ namespace Enhanced_Handbook
         internal const string GroupsId = "groups";
         internal const string RecipesOnlyId = "recipesonly";
         internal const string WheelScrollId = "wheelscroll";
+        internal const string LookupId = "lookup";
 
         private static List<HandbookFeature> all;
 
@@ -150,6 +151,16 @@ namespace Enhanced_Handbook
                             config => !config.DisableCreatedByRecipeIndex,
                             (config, on) => config.DisableCreatedByRecipeIndex = !on)
                     }),
+
+                new HandbookFeature(
+                    LookupId,
+                    "feature-lookup",
+                    "Recipe lookup keys",
+                    "Hover any item and press R for its recipes or U for what it is used in.",
+                    onByDefault: true,
+                    get: config => !config.DisableRecipeLookup,
+                    set: (config, on) => config.DisableRecipeLookup = !on,
+                    tooltipFallback: "Works in your inventory, in chests and on handbook pages. In the handbook list it works when the search box isn't being typed in.\nU shows its results as a search, uses:item, and @mod in the search box lists everything from a mod.\nChange the keys in the game's Controls settings. When BetterHandbook is installed, U is left to BetterHandbook."),
 
                 new HandbookFeature(
                     CategoriesId,

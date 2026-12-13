@@ -191,6 +191,8 @@ namespace Enhanced_Handbook
                 "=code: Exact handbook page code\n" +
                 "%code: Match handbook page code or name (%% for exact)\n" +
                 "?term: Match page description words, similar to orig. search\n" +
+                "@mod: Everything from a mod (name or id)\n" +
+                "uses:item: Everything made with this item (U key)\n" +
                 "#name: Create or Update a category by adding terms separated by spaces";
         }
     }

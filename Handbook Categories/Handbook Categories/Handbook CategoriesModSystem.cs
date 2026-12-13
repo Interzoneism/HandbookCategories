@@ -139,6 +139,11 @@ namespace Enhanced_Handbook
             SafePatch(AccessTools.Method(typeof(GuiElementFlatList), nameof(GuiElementFlatList.RenderInteractiveElements)),
                 postfix: new HarmonyMethod(typeof(HandbookCategoryPatches), nameof(HandbookCategoryPatches.RenderFlatListPostfix)));
 
+            // "Show everything from this mod" link under a modded item's description.
+            SafePatch(AccessTools.Method(typeof(CollectibleBehaviorHandbookTextAndExtraInfo), "addGeneralInfo"),
+                postfix: new HarmonyMethod(typeof(HandbookLookup), nameof(HandbookLookup.AddGeneralInfoPostfix)));
+
+            HandbookLookup.Initialize(api);
             VanillaHandbookFixes.Apply(harmony, api);
             HandbookPerformancePatches.Apply(harmony, api);
             BetterHandbookCompat.Apply(api, harmony);
@@ -179,6 +184,7 @@ namespace Enhanced_Handbook
 
             HandbookCategoryManager.Clear();
             HandbookPerformancePatches.Reset();
+            HandbookLookup.Reset();
             if (ReferenceEquals(Instance, this))
             {
                 Instance = null;
@@ -195,6 +201,7 @@ namespace Enhanced_Handbook
         {
             HandbookCategoryManager.Clear();
             HandbookPerformancePatches.ClearCaches();
+            HandbookLookup.ClearCaches();
             AttributeRenderingLibraryCompat.Reset();
             setupDialog = null;
         }
@@ -1609,7 +1616,15 @@ namespace Enhanced_Handbook
 
             bool hasManagedPages = HandbookCategoryManager.TryGetCategoryPages(__instance.currentCatgoryCode, out List<GuiHandbookPage> managedPages);
 
-            if (HandbookCategoryManager.OriginalSearchEnabled && !hasManagedPages)
+            // @mod and uses:item work in every search mode. They narrow the pages first; the rest of
+            // the text goes to the normal search.
+            Func<GuiHandbookPage, bool> lookupFilter = HandbookLookup.CreatePageFilter(currentSearch, out string searchWithoutLookup);
+            if (lookupFilter != null)
+            {
+                currentSearch = searchWithoutLookup;
+            }
+
+            if (HandbookCategoryManager.OriginalSearchEnabled && !hasManagedPages && lookupFilter == null)
             {
                 return true;
             }
@@ -1653,7 +1668,12 @@ namespace Enhanced_Handbook
                 candidatePages = candidatePages.Where(page => !AttributeRenderingLibraryCompat.IsExcludedFromHandbook(page)).ToList();
             }
 
-            HandbookCategoryManager.ApplyCategoryFilter(__instance.currentCatgoryCode, candidatePages, shownPages, overviewGui, currentSearch, loading, listHeight);
+            if (lookupFilter != null)
+            {
+                candidatePages = candidatePages.Where(lookupFilter).ToList();
+            }
+
+            HandbookCategoryManager.ApplyCategoryFilter(__instance.currentCatgoryCode, candidatePages, shownPages, overviewGui, currentSearch, loading, listHeight, lookupFilter != null);
 
             HandbookCategoryManager.SynchronizeActiveGroupWithCurrentCategory(__instance);
             HandbookCategoryManager.UpdateBackButtonState(__instance);

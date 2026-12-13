@@ -126,7 +126,7 @@ namespace Enhanced_Handbook
             return false;
         }
 
-        internal static void ApplyCategoryFilter(string categoryCode, IEnumerable<GuiHandbookPage> candidatePages, List<IFlatListItem> shownPages, GuiComposer overviewGui, string currentSearchText, bool loadingPages, double listHeight)
+        internal static void ApplyCategoryFilter(string categoryCode, IEnumerable<GuiHandbookPage> candidatePages, List<IFlatListItem> shownPages, GuiComposer overviewGui, string currentSearchText, bool loadingPages, double listHeight, bool lookupActive = false)
         {
             SearchQuery searchQuery = PrepareSearchTerms(currentSearchText);
 
@@ -171,7 +171,8 @@ namespace Enhanced_Handbook
                     continue;
                 }
 
-                if (ShouldHidePageForCategory(page, categoryCode))
+                // A lookup (@mod, uses:item) lists the matching items themselves, not the groups they sit in.
+                if (!lookupActive && ShouldHidePageForCategory(page, categoryCode))
                 {
                     continue;
                 }
@@ -187,7 +188,10 @@ namespace Enhanced_Handbook
                 }
             }
 
-            AppendGroupPages(categoryCode, searchQuery, weightedPages, restrictToRecipes);
+            if (!lookupActive)
+            {
+                AppendGroupPages(categoryCode, searchQuery, weightedPages, restrictToRecipes);
+            }
 
             foreach (WeightedHandbookPage weighted in weightedPages
                 .OrderByDescending(w => w.Weight)
