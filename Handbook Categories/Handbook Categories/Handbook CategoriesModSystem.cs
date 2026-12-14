@@ -2637,6 +2637,12 @@ namespace Enhanced_Handbook
                 return;
             }
 
+            // Read this before anything below resets currentCatgoryCode to a real tab: when a
+            // group is open, its hidden code is what tells us which tab to highlight.
+            string openGroupCode = HandbookCategoryManager.IsGroupHiddenCategory(__instance?.currentCatgoryCode)
+                ? __instance.currentCatgoryCode
+                : null;
+
             var tabs = (__result ?? Array.Empty<GuiTab>()).ToList();
             bool updated = false;
 
@@ -2734,7 +2740,7 @@ namespace Enhanced_Handbook
                 __result = tabs.ToArray();
             }
 
-            SelectGroupParentTab(__instance, tabs, ref curTab);
+            SelectGroupParentTab(__instance, openGroupCode, tabs, ref curTab);
         }
 
         /// <summary>
@@ -2742,14 +2748,14 @@ namespace Enhanced_Handbook
         /// which has no tab. Highlight the tab the group lives in instead of falling back to
         /// the first/"Everything" tab.
         /// </summary>
-        private static void SelectGroupParentTab(GuiDialogSurvivalHandbook instance, List<GuiTab> tabs, ref int curTab)
+        private static void SelectGroupParentTab(GuiDialogSurvivalHandbook instance, string openGroupCode, List<GuiTab> tabs, ref int curTab)
         {
             if (instance == null || tabs == null || tabs.Count == 0)
             {
                 return;
             }
 
-            if (!HandbookCategoryManager.TryGetGroupReturnCategory(instance, instance.currentCatgoryCode, out string parentCategory))
+            if (!HandbookCategoryManager.TryGetGroupReturnCategory(instance, openGroupCode, out string parentCategory))
             {
                 return;
             }

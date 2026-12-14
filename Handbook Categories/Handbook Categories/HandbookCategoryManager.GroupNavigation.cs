@@ -528,6 +528,26 @@ namespace Enhanced_Handbook
                 scrollToRestore = target.ScrollPosition;
             }
 
+            if (IsGroupHiddenCategory(previousCategory))
+            {
+                // Going back from a group inside a group (e.g. Grouped Recipes > Tools >
+                // Grindstones). Rebuild the overview first: that resets currentCatgoryCode to a
+                // real tab, which used to throw away the parent group so its contents showed
+                // under the wrong tab and the next Back did nothing. Then re-enter the parent.
+                dialog.ReloadPage();
+                dialog.currentCatgoryCode = previousCategory;
+                dialog.FilterItems();
+                RestoreOverviewScroll(dialog, scrollToRestore);
+
+                if (TryGetGroupReturnCategory(dialog, previousCategory, out string parentTab) && !string.IsNullOrEmpty(parentTab))
+                {
+                    EnsureActiveTabMatchesCategory(dialog, parentTab);
+                }
+
+                UpdateBackButtonState(dialog);
+                return true;
+            }
+
             if (!string.IsNullOrEmpty(previousCategory))
             {
                 dialog.selectTab(previousCategory);
