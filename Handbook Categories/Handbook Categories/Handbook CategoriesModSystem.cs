@@ -1618,7 +1618,7 @@ namespace Enhanced_Handbook
 
             // @mod and uses:item work in every search mode. They narrow the pages first; the rest of
             // the text goes to the normal search.
-            Func<GuiHandbookPage, bool> lookupFilter = HandbookLookup.CreatePageFilter(currentSearch, out string searchWithoutLookup);
+            System.Func<GuiHandbookPage, bool> lookupFilter = HandbookLookup.CreatePageFilter(currentSearch, out string searchWithoutLookup);
             if (lookupFilter != null)
             {
                 currentSearch = searchWithoutLookup;

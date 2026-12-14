@@ -82,7 +82,7 @@ namespace Enhanced_Handbook
 
         private static bool OnUsesHotkey(KeyCombination keys) => RunSafely(() => HandleHotkey(showUses: true));
 
-        private static bool RunSafely(Func<bool> action)
+        private static bool RunSafely(System.Func<bool> action)
         {
             try
             {
@@ -265,7 +265,7 @@ namespace Enhanced_Handbook
         /// Builds the page test for the lookup words in a search text, or null when there are none.
         /// <paramref name="remainingText"/> is the search text without them, for the normal search.
         /// </summary>
-        internal static Func<GuiHandbookPage, bool> CreatePageFilter(string searchText, out string remainingText)
+        internal static System.Func<GuiHandbookPage, bool> CreatePageFilter(string searchText, out string remainingText)
         {
             HandbookLookupQuery query = HandbookLookupQuery.Parse(searchText);
             remainingText = query.RemainingText;

@@ -76,7 +76,6 @@ Microsoft.NETCore.App.Ref/System.Text.Json.SourceGeneration.dll
 Microsoft.NETCore.App.Ref/System.Text.RegularExpressions.Generator.dll
 
 [metadataReferences]
-../../../../../../../Games/Vintagestory/VintagestoryAPI.dll
 <NUGET>/
  autofac/9.0.0/lib/net10.0/Autofac.dll
  cake.cli/6.1.0/lib/net10.0/Cake.Cli.dll
