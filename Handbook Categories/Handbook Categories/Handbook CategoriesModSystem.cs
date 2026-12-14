@@ -1026,6 +1026,8 @@ namespace Enhanced_Handbook
         };
 
         private static Vec2i sharedHandbookDialogPosition;
+        private static (int X, int Y)? lastSyncedDialogPosition;
+        private static string lastSyncedDialogName;
 
         private static readonly System.Reflection.FieldInfo AllPagesField = AccessTools.Field(typeof(GuiDialogHandbook), "allHandbookPages");
         private static readonly System.Reflection.FieldInfo ShownPagesField = AccessTools.Field(typeof(GuiDialogHandbook), "shownHandbookPages");
@@ -1377,7 +1379,19 @@ namespace Enhanced_Handbook
 
             sharedHandbookDialogPosition = position;
 
+            // Runs every frame while the handbook is open; only write the positions when the
+            // dialog has actually moved (or a different composer is reporting).
+            if (lastSyncedDialogPosition.HasValue
+                && lastSyncedDialogPosition.Value.X == position.X
+                && lastSyncedDialogPosition.Value.Y == position.Y
+                && string.Equals(lastSyncedDialogName, composer.DialogName, StringComparison.Ordinal))
+            {
+                return true;
+            }
+
             SyncHandbookDialogPosition(composer.Api.Gui, position, composer.DialogName);
+            lastSyncedDialogPosition = (position.X, position.Y);
+            lastSyncedDialogName = composer.DialogName;
 
             return true;
         }
@@ -2471,11 +2485,6 @@ namespace Enhanced_Handbook
             CurrentSearchTextField?.SetValue(dialog, searchText);
 
             return searchText;
-        }
-
-        private static string GetActiveSearchText(GuiDialogHandbook dialog)
-        {
-            return CaptureActiveSearchText(dialog);
         }
 
         private static void RestoreSearchInputText(GuiDialogHandbook dialog, string textToRestore)

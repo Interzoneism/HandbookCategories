@@ -58,8 +58,15 @@ namespace Enhanced_Handbook
 
         internal int SortOrderHint => sortOrderHint;
 
+        /// <summary>
+        /// Goes up whenever the name or members change, so cached search data for this group
+        /// can be reused between keystrokes and rebuilt only when it is out of date.
+        /// </summary>
+        internal int SearchVersion { get; private set; }
+
         internal void UpdateDisplayName(string name)
         {
+            SearchVersion++;
             string fallback = string.IsNullOrWhiteSpace(name) ? "Group" : name.Trim();
             displayName = fallback;
             normalizedName = fallback.ToSearchFriendly().ToLowerInvariant();
@@ -78,12 +85,6 @@ namespace Enhanced_Handbook
             weightSourcePage = sourcePage ?? members.FirstOrDefault();
             iconSlot = CloneSlotFromPage(weightSourcePage);
             EnsureIconSlotInitialized();
-        }
-
-        internal DummySlot GetIconSlot()
-        {
-            EnsureIconSlotInitialized();
-            return iconSlot;
         }
 
         internal bool AddMembers(IEnumerable<GuiHandbookPage> newMembers)
