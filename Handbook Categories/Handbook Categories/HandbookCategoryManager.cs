@@ -67,6 +67,10 @@ namespace Enhanced_Handbook
         private static readonly string CeramicGroupDisplayCategoryCode = string.Concat(CategoryCodePrefix, Sanitize(CeramicGroupDisplayCategoryName));
         private const string DefaultHandbookGroupHiddenCodePrefix = GroupCategoryCodePrefix + "default-";
         private const string DefaultHandbookGroupPageCodePrefix = GroupPageCodePrefix + "default-";
+        private const int DefaultHandbookGroupMaximumSize = 48;
+        private const int InheritedTaxonomyMinimumSize = DefaultHandbookGroupMaximumSize + 1;
+        private const string ArmorSetTranslationKey = "enhancedhandbook:group-armor-set";
+        private const string GroupPartTranslationKey = "enhancedhandbook:group-part";
         // The tab name says it is built automatically, so players don't try to file their own
         // groups there (the tab is rebuilt from scratch, which drops anything added to it).
         // The code keeps the old name so existing configs and saved tab state still match.

@@ -83,5 +83,7 @@
   "feature-recipesonly-desc": "A button that lists only items you can craft in the grid.",
   "feature-wheelscroll": "Mouse wheel recipe browsing",
   "feature-wheelscroll-desc": "Hover a cycling recipe or ingredient and scroll to step through it.",
-  "feature-wheelscroll-tooltip": "While the mouse is over a cycling recipe, the wheel steps through it instead of scrolling the page.\nOver one crafting grid cell it cycles that ingredient. Elsewhere on the grid it switches recipes."
+  "feature-wheelscroll-tooltip": "While the mouse is over a cycling recipe, the wheel steps through it instead of scrolling the page.\nOver one crafting grid cell it cycles that ingredient. Elsewhere on the grid it switches recipes.",
+  "group-armor-set": "Armor Set",
+  "group-part": "{0} ({1}/{2})"
 }
