@@ -37,6 +37,18 @@ namespace Enhanced_Handbook
         [JsonProperty("disableDragAndDrop")]
         public bool DisableDragAndDrop { get; set; }
 
+        /// <summary>Rebuild the handbook overview every time it opens instead of reusing it.</summary>
+        [JsonProperty("disableFastReopen")]
+        public bool DisableFastReopen { get; set; }
+
+        /// <summary>Turn off mouse wheel cycling of recipe and ingredient slideshows on handbook pages.</summary>
+        [JsonProperty("disableSlideshowScroll")]
+        public bool DisableSlideshowScroll { get; set; }
+
+        /// <summary>Turn off the grid recipe index used to build "Created by" sections faster.</summary>
+        [JsonProperty("disableCreatedByRecipeIndex")]
+        public bool DisableCreatedByRecipeIndex { get; set; }
+
         [JsonProperty("enableGroupCreationHotkeys")]
         public bool EnableGroupCreationHotkeys
         {
