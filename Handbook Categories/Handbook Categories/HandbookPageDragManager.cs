@@ -1476,8 +1476,17 @@ namespace Enhanced_Handbook
                 return null;
             }
 
+            // Attribute-variant items (Attribute Rendering Library, e.g. Quivers and Sheaths Fork) can point a stack
+            // at a different page through IHandBookPageCodeProvider, just like vanilla's own handbook links do.
+            string providerPageCode = AttributeRenderingLibraryCompat.GetProviderPageCode(stack);
+            GuiHandbookPage page = TryGetPageByCode(dialog, providerPageCode);
+            if (page != null)
+            {
+                return page;
+            }
+
             string pageCode = GuiHandbookItemStackPage.PageCodeForStack(stack);
-            GuiHandbookPage page = TryGetPageByCode(dialog, pageCode);
+            page = TryGetPageByCode(dialog, pageCode);
             if (page != null)
             {
                 return page;
