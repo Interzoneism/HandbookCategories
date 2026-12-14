@@ -126,8 +126,9 @@ namespace Enhanced_Handbook
         private static string lastCreatedGroupName;
         private static HandbookGroupConfig groupConfig = HandbookGroupConfig.CreateDefault();
         private static readonly Dictionary<string, HandbookGroupConfigEntry> groupConfigEntriesByHiddenCode = new(StringComparer.Ordinal);
-        // Member page codes from the config that had no page in this game (e.g. a mod is off), per group.
-        private static readonly Dictionary<string, List<string>> unresolvedMemberCodesByHiddenCode = new(StringComparer.Ordinal);
+        // How each configured group's "items" list was resolved on the last load (which pages came
+        // from wildcards, which codes had no page). Used so saving a group keeps the player's wildcards.
+        private static readonly Dictionary<string, GroupItemResolution> groupItemResolutionByHiddenCode = new(StringComparer.Ordinal);
 
         private const string EnglishLocaleCode = "en";
         private static bool usingDefaultEnglishWordCategories;
@@ -287,6 +288,7 @@ namespace Enhanced_Handbook
                 {
                     config.EnhancedSearch = !enabled;
                     capi.StoreModConfig(config, HandbookCategoriesConfig.ConfigFileName);
+                    RememberConfigFileTimes();
                 }
             }
 
@@ -331,6 +333,7 @@ namespace Enhanced_Handbook
 
             config.OnlyGridPages = onlyGridPages;
             capi.StoreModConfig(config, HandbookCategoriesConfig.ConfigFileName);
+            RememberConfigFileTimes();
         }
 
         internal static void RequestTabsRebuild()
@@ -907,6 +910,7 @@ namespace Enhanced_Handbook
             }
 
             LoadGroupConfiguration();
+            RememberConfigFileTimes();
         }
 
         internal static bool ShouldDisplayVanillaTab(string categoryCode)

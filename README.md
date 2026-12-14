@@ -81,7 +81,7 @@ All commands are prefixed with `.` (dot) in the in-game chat.
 
 ## Configuration File
 
-The config is stored at `<VS data folder>/ModConfig/EnhancedHandbook.json`. You can edit it directly, but using the in-game commands is safer.
+The config is stored at `<VS data folder>/ModConfig/EnhancedHandbook.json`. You can edit it directly, even with the game running: save the file, then close and reopen the handbook to see the changes. If the file has a JSON mistake, a chat message tells you roughly which line, and your previous settings stay in place.
 
 Key fields:
 
@@ -108,6 +108,37 @@ Key fields:
 Turning a feature off never deletes its data: your tabs and groups come back when you switch it on again.
 
 Each category entry supports `name`, `matchWords`, `matchTitleWords`, `forbiddenWords`, `forbiddenTitleWords`, and `tabBackgroundColor` (hex string).
+
+### Groups file
+
+Item groups live in `<VS data folder>/ModConfig/EnhancedHandbookGroups.json`. It's meant to be edited by hand, and like the main config it's picked up when you reopen the handbook. The file starts with a short `howToEdit` reminder.
+
+```json
+{
+  "configVersion": 2,
+  "groups": [
+    {
+      "name": "Lower body - 3+",
+      "category": "Clothes",
+      "order": 10,
+      "items": [ "clothes-lowerbody-*", "!clothes-lowerbody-rags", "@thunderlord" ],
+      "icon": "item-clothes-lowerbody-trousers",
+      "id": 4
+    }
+  ]
+}
+```
+
+| Field | Description |
+|---|---|
+| `name` | The group's name. |
+| `category` | The name of the tab the group shows in. Leave it out or `null` to show the group in the plain item list. Renaming a tab in game updates its groups. |
+| `order` | Optional. Groups with an order come first in their tab, lowest number first. Without one, the group sits where its icon item would be. |
+| `items` | Item codes (`knife-generic-flint`), full handbook codes (`item-knife-generic-flint`), wildcards with `*` and `?`, `@modid` for everything from one mod, and `!` in front of a code or wildcard to leave those out of the wildcard matches. A leading `game:` is fine. |
+| `icon` | Optional. The item whose icon the group shows. Defaults to the first item. |
+| `id` | Used internally. Leave it alone. |
+
+Making or changing a group in game rewrites the file but keeps your wildcards: items you add are appended, and items you drag out of a wildcard's matches get a `!` entry. Files from 1.x (`displayName`, `memberPageCodes`, `sortOrderHint`...) are converted on first load and the original is kept as `EnhancedHandbookGroups.v1-backup.json`. A `sortOrderHint` you changed by hand becomes an `order`.
 
 ---
 

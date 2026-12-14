@@ -55,6 +55,7 @@ namespace Enhanced_Handbook
             if (HandbookFeatures.MarkAllSeen(latest))
             {
                 capi.StoreModConfig(latest, HandbookCategoriesConfig.ConfigFileName);
+                HandbookCategoryManager.RememberConfigFileTimes();
             }
 
             if (HandbookCategoryManager.HasUnseenFeatures)
