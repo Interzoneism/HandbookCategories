@@ -711,15 +711,12 @@ namespace Enhanced_Handbook
                 changed = true;
             }
 
-            double targetWidth = closeBounds.fixedWidth > 0.0 ? closeBounds.fixedWidth : bounds.fixedWidth;
-            if (targetWidth < CreateButtonMinimumWidth)
+            // Keep the width the button gave itself from its label (GuiElementTextButton sizes
+            // itself in BeforeCalcBounds and renders its texture at that size). Forcing the Close
+            // button's width here made it run into Customize and stretched the label.
+            if (bounds.fixedWidth <= 0.0)
             {
-                targetWidth = CreateButtonMinimumWidth;
-            }
-
-            if (ValuesDiffer(bounds.fixedWidth, targetWidth))
-            {
-                bounds.fixedWidth = targetWidth;
+                bounds.fixedWidth = CreateButtonMinimumWidth;
                 changed = true;
             }
 
