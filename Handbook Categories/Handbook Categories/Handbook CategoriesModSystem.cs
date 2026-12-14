@@ -2059,19 +2059,20 @@ namespace Enhanced_Handbook
                 return;
             }
 
-            ElementBounds buttonBounds = BuildCreateButtonBounds(overviewGui);
+            CairoFont baseFont = CairoFont.SmallButtonText(EnumButtonStyle.Normal);
+            CairoFont hoverFont = CairoFont.SmallButtonText(EnumButtonStyle.Normal);
+            hoverFont.Color = (double[])GuiStyle.ActiveButtonTextColor.Clone();
+            string buttonText = HandbookCategoryManager.GetCategoryButtonText();
+
+            ElementBounds buttonBounds = BuildCreateButtonBounds(overviewGui, MeasureButtonTextWidth(baseFont, buttonText));
             if (buttonBounds == null)
             {
                 return;
             }
 
             EnsureOverviewParentBounds(overviewGui, buttonBounds);
-            
-            CairoFont baseFont = CairoFont.SmallButtonText(EnumButtonStyle.Normal);
-            CairoFont hoverFont = CairoFont.SmallButtonText(EnumButtonStyle.Normal);
-            hoverFont.Color = (double[])GuiStyle.ActiveButtonTextColor.Clone();
 
-            GuiElementTextButton button = new(api, HandbookCategoryManager.GetCategoryButtonText(), baseFont, hoverFont, () => OnCreateButtonClicked(dialog), buttonBounds, EnumButtonStyle.Normal);
+            GuiElementTextButton button = new(api, buttonText, baseFont, hoverFont, () => OnCreateButtonClicked(dialog), buttonBounds, EnumButtonStyle.Normal);
             button.SetOrientation(baseFont.Orientation);
             button.Bounds.CalcWorldBounds();
 
@@ -2097,15 +2098,35 @@ namespace Enhanced_Handbook
                 createButton.Bounds);
         }
 
-        private static ElementBounds BuildCreateButtonBounds(GuiComposer overviewGui)
+        /// <summary>
+        /// Width of a button label in unscaled GUI units, plus a little breathing room, so the
+        /// Category button is only as wide as its (possibly translated) text.
+        /// </summary>
+        private static double MeasureButtonTextWidth(CairoFont font, string text)
         {
-            const double minWidth = 60.0;
+            const double fallbackWidth = 60.0;
+            const double margin = 12.0;
+            try
+            {
+                double scale = RuntimeEnv.GUIScale > 0 ? RuntimeEnv.GUIScale : 1.0;
+                double width = font.GetTextExtents(text ?? string.Empty).Width / scale;
+                return width > 0 ? width + margin : fallbackWidth;
+            }
+            catch (Exception)
+            {
+                return fallbackWidth;
+            }
+        }
+
+        private static ElementBounds BuildCreateButtonBounds(GuiComposer overviewGui, double textWidth)
+        {
+            const double minWidth = 40.0;
             const double closeButtonSpacing = 10.0;
             const double defaultSpacing = 160.0;
 
             if (overviewGui?.LastAddedElement is GuiElementTextButton closeButton && closeButton.Bounds != null && closeButton.Bounds.Alignment == EnumDialogArea.RightFixed)
             {
-                double width = Math.Max(minWidth, closeButton.Bounds.fixedWidth);
+                double width = Math.Max(minWidth, textWidth);
                 ElementBounds bounds = closeButton.Bounds.CopyOffsetedSibling(-(width + closeButtonSpacing), 0.0);
                 bounds.fixedWidth = width;
                 bounds.fixedHeight = closeButton.Bounds.fixedHeight;
@@ -2115,7 +2136,7 @@ namespace Enhanced_Handbook
             GuiElementTextButton backButton = overviewGui?.GetButton("backButton");
             if (backButton != null)
             {
-                double width = Math.Max(minWidth, backButton.Bounds.fixedWidth);
+                double width = Math.Max(minWidth, textWidth);
                 ElementBounds bounds = backButton.Bounds.CopyOffsetedSibling(backButton.Bounds.fixedWidth + defaultSpacing, 0.0);
                 bounds.fixedWidth = width;
                 bounds.fixedHeight = backButton.Bounds.fixedHeight;
@@ -2126,7 +2147,7 @@ namespace Enhanced_Handbook
             if (recipesToggle != null && recipesToggle.Bounds != null)
             {
                 ElementBounds bounds = recipesToggle.Bounds.CopyOffsetedSibling(recipesToggle.Bounds.fixedWidth + defaultSpacing, 0.0);
-                bounds.fixedWidth = Math.Max(minWidth, recipesToggle.Bounds.fixedWidth);
+                bounds.fixedWidth = Math.Max(minWidth, textWidth);
                 bounds.fixedHeight = recipesToggle.Bounds.fixedHeight;
                 return bounds;
             }
@@ -2135,7 +2156,7 @@ namespace Enhanced_Handbook
             if (searchInput != null)
             {
                 ElementBounds bounds = searchInput.Bounds.CopyOffsetedSibling(searchInput.Bounds.fixedWidth + defaultSpacing, 0.0);
-                bounds.fixedWidth = minWidth;
+                bounds.fixedWidth = Math.Max(minWidth, textWidth);
                 bounds.fixedHeight = searchInput.Bounds.fixedHeight;
                 return bounds;
             }
