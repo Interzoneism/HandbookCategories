@@ -158,6 +158,7 @@ namespace Enhanced_Handbook
         private static bool enableDragAndDrop = true;
         private static bool enableFastReopen = true;
         private static bool enableSlideshowScroll = true;
+        private static bool enableLookup = true;
         private static bool enableCreatedByRecipeIndex = true;
         private static int overviewLayoutVersion;
         private static bool enableGroupCreationHotkeys = false;
@@ -249,6 +250,9 @@ namespace Enhanced_Handbook
         internal static bool FastReopenEnabled => enableFastReopen;
 
         internal static bool SlideshowScrollEnabled => enableSlideshowScroll;
+
+        /// <summary>R/U lookup keys and the "Show everything from this mod" page link.</summary>
+        internal static bool LookupEnabled => enableLookup;
 
         internal static bool CreatedByRecipeIndexEnabled => enableCreatedByRecipeIndex;
 
@@ -896,6 +900,7 @@ namespace Enhanced_Handbook
             enableDragAndDrop = (customCategoriesEnabled || groupsEnabled) && !config.DisableDragAndDrop;
             enableFastReopen = !config.DisableFastReopen;
             enableSlideshowScroll = !config.DisableSlideshowScroll;
+            enableLookup = !config.DisableRecipeLookup;
             enableCreatedByRecipeIndex = !config.DisableCreatedByRecipeIndex;
             enableGroupCreationHotkeys = groupsEnabled && config.EnableGroupCreationHotkeys;
             createVariantCategories = groupsEnabled && config.CreateVariantCategories;

@@ -75,6 +75,10 @@ namespace Enhanced_Handbook
         [JsonProperty("disableSlideshowScroll")]
         public bool DisableSlideshowScroll { get; set; }
 
+        /// <summary>Turn off the R/U recipe lookup keys and the "Show everything from this mod" link on item pages.</summary>
+        [JsonProperty("disableRecipeLookup")]
+        public bool DisableRecipeLookup { get; set; }
+
         /// <summary>Turn off the grid recipe index used to build "Created by" sections faster.</summary>
         [JsonProperty("disableCreatedByRecipeIndex")]
         public bool DisableCreatedByRecipeIndex { get; set; }

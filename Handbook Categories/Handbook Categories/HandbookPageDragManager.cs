@@ -1246,6 +1246,41 @@ namespace Enhanced_Handbook
             page = null;
             slot = null;
 
+            if (!TryGetStackFromComponent(component, localX, localY, out ItemStack stack))
+            {
+                return false;
+            }
+
+            GuiHandbookPage resolvedPage = FindPageForStack(dialog, stack);
+            if (resolvedPage == null && component is ItemstackTextComponent)
+            {
+                resolvedPage = currentDetailPage;
+            }
+            if (resolvedPage == null)
+            {
+                return false;
+            }
+
+            ItemStack clone = stack.Clone();
+            if (clone == null)
+            {
+                return false;
+            }
+
+            slot = new DummySlot(clone);
+            page = resolvedPage;
+            return true;
+        }
+
+        /// <summary>The item shown by a page component at the given point (relative to the page text), if any.</summary>
+        private static bool TryGetStackFromComponent(RichTextComponentBase component, double localX, double localY, out ItemStack stack)
+        {
+            stack = null;
+            if (component == null)
+            {
+                return false;
+            }
+
             LineRectangled[] bounds = component.BoundsPerLine;
             if (bounds == null || bounds.Length == 0)
             {
@@ -1283,7 +1318,7 @@ namespace Enhanced_Handbook
                 return false;
             }
 
-            ItemStack stack = component switch
+            stack = component switch
             {
                 ItemstackTextComponent itemComponent => GetItemstackFromItemComponent(itemComponent),
                 SlideshowItemstackTextComponent slideshowComponent => GetItemstackFromSlideshowComponent(slideshowComponent),
@@ -1292,30 +1327,82 @@ namespace Enhanced_Handbook
                 _ => null
             };
 
-            if (stack == null)
+            return stack != null;
+        }
+
+        private static readonly FieldInfo OverviewGuiField = AccessTools.Field(typeof(GuiDialogHandbook), "overviewGui");
+        private static readonly FieldInfo DetailViewGuiField = AccessTools.Field(typeof(GuiDialogHandbook), "detailViewGui");
+
+        /// <summary>
+        /// The item under the mouse in an open handbook: a row of the list, or any item picture on the
+        /// open page (its own icon, recipe ingredients and outputs, slideshows). Used by the R/U lookup
+        /// keys, so it works whether or not drag and drop is switched on.
+        /// </summary>
+        internal static bool TryGetHoveredHandbookStack(GuiDialogHandbook dialog, int mouseX, int mouseY, out ItemStack stack)
+        {
+            stack = null;
+            if (dialog == null || !dialog.IsOpened())
             {
                 return false;
             }
 
-            GuiHandbookPage resolvedPage = FindPageForStack(dialog, stack);
-            if (resolvedPage == null && component is ItemstackTextComponent)
+            var state = new DragState(dialog)
             {
-                resolvedPage = currentDetailPage;
+                Overview = OverviewGuiField?.GetValue(dialog) as GuiComposer,
+                Detail = DetailViewGuiField?.GetValue(dialog) as GuiComposer
+            };
+
+            if (IsDetailViewVisible(state))
+            {
+                return TryGetDetailStackUnderMouse(state, mouseX, mouseY, out stack);
             }
-            if (resolvedPage == null)
+
+            if (state.Overview == null
+                || !TryGetSearchEntryUnderMouse(state, mouseX, mouseY, out GuiHandbookPage page, out DummySlot slot, requireSlot: false))
             {
                 return false;
             }
 
-            ItemStack clone = stack.Clone();
-            if (clone == null)
+            stack = slot?.Itemstack ?? (page as GuiHandbookItemStackPage)?.Stack;
+            return stack != null;
+        }
+
+        private static bool TryGetDetailStackUnderMouse(DragState state, int mouseX, int mouseY, out ItemStack stack)
+        {
+            stack = null;
+            GuiElementRichtext richtext = state.Detail?.GetRichtext("richtext");
+            ElementBounds richtextBounds = richtext?.Bounds;
+            if (richtext?.Components == null || richtextBounds == null)
             {
                 return false;
             }
 
-            slot = new DummySlot(clone);
-            page = resolvedPage;
-            return true;
+            if (richtextBounds.RequiresRecalculation)
+            {
+                richtextBounds.CalcWorldBounds();
+            }
+
+            // The page text scrolls inside a clip area; only the visible part counts.
+            ElementBounds clipBounds = richtextBounds.ParentBounds ?? richtextBounds;
+            if (!clipBounds.PointInside(mouseX, mouseY) || !richtextBounds.PointInside(mouseX, mouseY))
+            {
+                return false;
+            }
+
+            double localX = mouseX - richtextBounds.absX;
+            double localY = mouseY - richtextBounds.absY;
+
+            foreach (RichTextComponentBase component in richtext.Components)
+            {
+                if (component is ItemstackTextComponent or SlideshowItemstackTextComponent or SlideshowGridRecipeTextComponent or MealstackTextComponent
+                    && TryGetStackFromComponent(component, localX, localY, out stack))
+                {
+                    return true;
+                }
+            }
+
+            stack = null;
+            return false;
         }
 
         private static ItemStack GetItemstackFromItemComponent(ItemstackTextComponent component)
