@@ -1,4 +1,6 @@
 {
+  "button-category": "Kategorie",
+  "dialog-category-menu-title": "Kategorie",
   "button-create-category": "Kategorie erstellen",
   "button-delete-category": "Kategorie löschen",
   "button-rename-category": "Kategorie umbenennen",
@@ -18,5 +20,12 @@
   "button-update-category": "Kategorie aktualisieren",
   "tooltip-search-prefixes": "+Begriff: Dieses Wort ist erforderlich\n!term: Treffer ausschließen, die das Wort enthalten\n=code: Exakter Handbuchseitencode\n%code: Übereinstimmung mit Code oder Name der Handbuchseite (%% für exakt)\n?term: Übereinstimmung mit Seitenbeschreibungswörtern, ähnlich wie bei orig. suchen\n#name: Erstellen oder aktualisieren Sie eine Kategorie, indem Sie durch Leerzeichen getrennte Begriffe hinzufügen",
   "guide-title": "Erweitertes Handbuch mit nützlichen Tipps",
-  "guide-text": "Kategorien\n- Wenn Sie denselben Namen wie eine bereits vorhandene Kategorie eingeben, wird diese hinzugefügt\n- Halten Sie die UMSCHALT- oder STRG-Taste gedrückt, um die ausgewählte Kategorie entweder umzubenennen oder zu löschen\n- Sie können Elemente per Drag-and-Drop in und aus Kategorien ziehen\n\nGruppen\n- Wenn Sie bei gedrückter UMSCHALTTASTE auf eine Seite in der Liste klicken, wird eine Gruppe erstellt, eine Art Kategorie innerhalb einer Kategorie\n- Wenn Sie die UMSCHALTTASTE anklicken, versucht der Mod, ähnliche Elemente zur Gruppe hinzuzufügen, dies kann jedoch einige Klicks erfordern\n- Verwenden Sie denselben Gruppennamen, wenn Sie bei gedrückter UMSCHALTTASTE darauf klicken, um ihn hinzuzufügen. Die zuletzt erstellte Gruppe ist vorab ausgefüllt\n- Klicken Sie auf eine Gruppe, um sie zu öffnen. Klicken Sie bei gedrückter UMSCHALTTASTE auf eine Gruppe, um sie zu löschen und alle darin enthaltenen Elemente freizugeben :)\n- Ziehen Sie Elemente per Drag-and-Drop in eine Gruppe, um sie hinzuzufügen, und ziehen Sie sie aus der Gruppe, um sie zu entfernen\n- Die Kategorie „Alles (gruppiert)“ enthält bereits erstellte Gruppen für alle Varianten (gleicher Artikel mit unterschiedlichen Materialien)."
+  "guide-text": "Kategorien\n- Wenn Sie denselben Namen wie eine bereits vorhandene Kategorie eingeben, wird diese hinzugefügt\n- Halten Sie die UMSCHALT- oder STRG-Taste gedrückt, um die ausgewählte Kategorie entweder umzubenennen oder zu löschen\n- Sie können Elemente per Drag-and-Drop in und aus Kategorien ziehen\n\nGruppen\n- Wenn Sie bei gedrückter UMSCHALTTASTE auf eine Seite in der Liste klicken, wird eine Gruppe erstellt, eine Art Kategorie innerhalb einer Kategorie\n- Wenn Sie die UMSCHALTTASTE anklicken, versucht der Mod, ähnliche Elemente zur Gruppe hinzuzufügen, dies kann jedoch einige Klicks erfordern\n- Verwenden Sie denselben Gruppennamen, wenn Sie bei gedrückter UMSCHALTTASTE darauf klicken, um ihn hinzuzufügen. Die zuletzt erstellte Gruppe ist vorab ausgefüllt\n- Klicken Sie auf eine Gruppe, um sie zu öffnen. Klicken Sie bei gedrückter UMSCHALTTASTE auf eine Gruppe, um sie zu löschen und alle darin enthaltenen Elemente freizugeben :)\n- Ziehen Sie Elemente per Drag-and-Drop in eine Gruppe, um sie hinzuzufügen, und ziehen Sie sie aus der Gruppe, um sie zu entfernen\n- Die Kategorie „Alles (gruppiert)“ enthält bereits erstellte Gruppen für alle Varianten (gleicher Artikel mit unterschiedlichen Materialien).",
+  "tab-weapons-and-armor": "Waffen und Rüstung",
+  "tab-food-and-cooking": "Essen und Kochen",
+  "tab-farming-and-animals": "Landwirtschaft und Tiere",
+  "tab-machines-and-power": "Maschinen und Energie",
+  "grouped-recipes-food": "Essen und Kochen",
+  "grouped-recipes-farming": "Landwirtschaft und Tiere",
+  "grouped-recipes-machines": "Maschinen und Energie"
 }

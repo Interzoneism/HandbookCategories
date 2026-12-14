@@ -169,7 +169,7 @@ namespace Enhanced_Handbook
                             };
                         }
                     },
-                    tooltipFallback: "Starts with a Bookmarks tab. Use the Create Category button at the bottom of the handbook to add more.\nHold CTRL on that button to delete the open tab, SHIFT to rename it.\nTyping #name in the search box adds the matching items to a tab.",
+                    tooltipFallback: "Starts with a Bookmarks tab. Use the Category button at the bottom of the handbook to create a new tab, or to modify or delete the open one.\nTyping #name in the search box adds the matching items to a tab.",
                     options: new[]
                     {
                         new HandbookFeatureOption(
@@ -220,14 +220,14 @@ namespace Enhanced_Handbook
                             (config, on) => config.EnableGroupCreationHotkeys = on),
                         new HandbookFeatureOption(
                             "option-groups-everything",
-                            "\"Everything (Auto)\" tab",
-                            "A tab listing every item with its variants already grouped. It is built automatically, so you can't make groups in it.",
+                            "\"Grouped Recipes\" tab",
+                            "A tab with every item you can craft in the grid, sorted into broad groups (Tools, Weapons, Clothes...) with detailed subgroups inside. It is built automatically, so you can't make groups in it.",
                             config => config.CreateEverythingGrouped,
                             (config, on) => config.CreateEverythingGrouped = on),
                         new HandbookFeatureOption(
                             "option-groups-variants",
                             "Wood, Stone and Ceramic variant tabs",
-                            "Used only when the Everything (Auto) tab is off.",
+                            "Used only when the Grouped Recipes tab is off.",
                             config => config.CreateVariantCategories,
                             (config, on) => config.CreateVariantCategories = on)
                     }),

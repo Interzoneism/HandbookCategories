@@ -211,21 +211,9 @@ namespace Enhanced_Handbook
                 return false;
             }
 
-            foreach (GroupHandbookPage group in groups)
-            {
-                if (!ShouldDisplayGroupInCategory(group, categoryCode))
-                {
-                    continue;
-                }
-
-                string hiddenCode = group.HiddenCategoryCode;
-                if (!string.IsNullOrEmpty(hiddenCode)
-                    && string.Equals(categoryCode, hiddenCode, StringComparison.Ordinal))
-                {
-                    return false;
-                }
-            }
-
+            // A page that sits in a group shown in this view is hidden, so it appears only inside
+            // that group. This is checked first so that a subgroup shown inside an open group
+            // (Grouped Recipes: broad group > subgroup) hides its members there too.
             string targetKey = GetGroupDisplayKey(categoryCode);
 
             foreach (GroupHandbookPage group in groups)
