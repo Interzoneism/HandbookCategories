@@ -68,6 +68,10 @@ namespace Enhanced_Handbook
         [JsonProperty("craftableSearchRadius")]
         public int CraftableSearchRadius { get; set; } = 16;
 
+        /// <summary>Show a Fetch button on handbook grid recipes (only on servers that run Enhanced Handbook too).</summary>
+        [JsonProperty("craftableFetchButton")]
+        public bool CraftableFetchButton { get; set; } = true;
+
         [JsonProperty("disableTutorialTab")]
         public bool DisableTutorialTab { get; set; }
 

@@ -46,6 +46,7 @@ namespace Enhanced_Handbook
         private static bool filterOn;
 
         private static bool includeNearbyStorage = true;
+        private static bool fetchButtonEnabled = true;
         private static int searchRadius = 16;
 
         private static volatile RecipeEntry[] recipes = Array.Empty<RecipeEntry>();
@@ -60,6 +61,9 @@ namespace Enhanced_Handbook
         private static readonly List<(IInventory inventory, Action<int> handler)> inventoryHooks = new();
 
         internal static bool FeatureEnabled => featureEnabled;
+
+        /// <summary>The player's own switch for the Fetch button (the server has its own).</summary>
+        internal static bool FetchButtonEnabled => fetchButtonEnabled;
 
         /// <summary>True when the filter is switched on and should narrow the list.</summary>
         internal static bool Active => featureEnabled && filterOn;
@@ -89,6 +93,7 @@ namespace Enhanced_Handbook
             featureEnabled = config.ShowCraftableButton;
             filterOn = featureEnabled && config.CraftableOnly;
             includeNearbyStorage = config.CraftableIncludeNearbyStorage;
+            fetchButtonEnabled = config.CraftableFetchButton;
             searchRadius = Math.Clamp(config.CraftableSearchRadius, 0, 64);
 
             if (!Active)
@@ -730,17 +735,6 @@ namespace Enhanced_Handbook
             public override int GetHashCode() => ((int)Class * 397) ^ Id;
         }
 
-        /// <summary>One ingredient demand of a recipe: identical grid cells are merged and their quantities added.</summary>
-        private sealed class Demand
-        {
-            internal CraftingRecipeIngredient Ingredient;
-            internal int Quantity;
-            internal bool IsTool;
-            internal bool IsWildcard;
-            internal CollectibleKey ExactKey;
-            internal string WildcardKey;
-        }
-
         private sealed class RecipeEntry
         {
             internal string PageCode;
@@ -748,65 +742,17 @@ namespace Enhanced_Handbook
             internal CollectibleKey[] ExactCollectibles;
 
             /// <summary>Exact demands first, then wildcards, so a wildcard never takes what an exact cell needs.</summary>
-            private Demand[] demands;
+            private RecipeDemand[] demands;
 
             internal static RecipeEntry TryCreate(GridRecipe recipe, string pageCode)
             {
-                CraftingRecipeIngredient[] cells = recipe?.ResolvedIngredients;
-                if (cells == null || string.IsNullOrEmpty(pageCode))
+                if (string.IsNullOrEmpty(pageCode))
                 {
                     return null;
                 }
 
-                var merged = new List<Demand>();
-                foreach (CraftingRecipeIngredient cell in cells)
-                {
-                    if (cell == null)
-                    {
-                        continue;
-                    }
-
-                    bool wildcard = cell.IsWildCard;
-                    ItemStack resolved = cell.ResolvedItemStack;
-                    if (!wildcard && resolved?.Collectible == null)
-                    {
-                        // An exact ingredient that didn't resolve can never be satisfied.
-                        return null;
-                    }
-
-                    string signature = wildcard ? BuildWildcardKey(cell) : null;
-                    CollectibleKey exactKey = wildcard ? default : new CollectibleKey(resolved.Class, resolved.Collectible.Id);
-                    int quantity = Math.Max(1, cell.Quantity);
-
-                    Demand existing = merged.FirstOrDefault(demand =>
-                        demand.IsTool == cell.IsTool
-                        && demand.IsWildcard == wildcard
-                        && (wildcard
-                            ? string.Equals(demand.WildcardKey, signature, StringComparison.Ordinal)
-                            : demand.ExactKey.Equals(exactKey) && resolved.Equals(capi?.World, demand.Ingredient.ResolvedItemStack, GlobalConstants.IgnoredStackAttributes)));
-
-                    if (existing != null)
-                    {
-                        if (!existing.IsTool)
-                        {
-                            existing.Quantity += quantity;
-                        }
-
-                        continue;
-                    }
-
-                    merged.Add(new Demand
-                    {
-                        Ingredient = cell,
-                        Quantity = quantity,
-                        IsTool = cell.IsTool,
-                        IsWildcard = wildcard,
-                        ExactKey = exactKey,
-                        WildcardKey = signature
-                    });
-                }
-
-                if (merged.Count == 0)
+                RecipeDemand[] demands = HandbookRecipeDemands.Build(recipe, capi?.World);
+                if (demands == null)
                 {
                     return null;
                 }
@@ -815,26 +761,13 @@ namespace Enhanced_Handbook
                 {
                     PageCode = pageCode,
                     RequiresTrait = string.IsNullOrEmpty(recipe.RequiresTrait) ? null : recipe.RequiresTrait,
-                    ExactCollectibles = merged.Where(d => !d.IsWildcard).Select(d => d.ExactKey).Distinct().ToArray(),
-                    demands = merged.OrderBy(d => d.IsWildcard).ThenByDescending(d => d.Quantity).ToArray()
+                    ExactCollectibles = demands
+                        .Where(d => !d.IsWildcard)
+                        .Select(d => new CollectibleKey(d.ExactClass, d.ExactId))
+                        .Distinct()
+                        .ToArray(),
+                    demands = demands
                 };
-            }
-
-            private static string BuildWildcardKey(CraftingRecipeIngredient cell)
-            {
-                string allowed = cell.AllowedVariants == null ? string.Empty : string.Join(",", cell.AllowedVariants);
-                string skipped = cell.SkipVariants == null ? string.Empty : string.Join(",", cell.SkipVariants);
-                string key = $"{(int)cell.Type}|{cell.Code}|{allowed}|{skipped}";
-
-                // A bare "*" code usually means the ingredient is matched by something other than its
-                // code (tags, attributes), so don't share its matches with other ingredients.
-                string path = cell.Code?.Path;
-                if (string.IsNullOrEmpty(path) || path == "*")
-                {
-                    key += "|" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(cell);
-                }
-
-                return key;
             }
 
             /// <summary>
@@ -848,13 +781,13 @@ namespace Enhanced_Handbook
 
                 try
                 {
-                    foreach (Demand demand in demands)
+                    foreach (RecipeDemand demand in demands)
                     {
                         IEnumerable<int> candidates = demand.IsWildcard
                             ? GetWildcardCandidates(demand, pool, wildcardMatches)
                             : GetExactCandidates(demand, pool);
 
-                        int need = demand.IsTool ? 1 : demand.Quantity;
+                        int need = demand.Needed;
 
                         foreach (int index in candidates)
                         {
@@ -902,13 +835,13 @@ namespace Enhanced_Handbook
                 }
             }
 
-            private static IEnumerable<int> GetExactCandidates(Demand demand, ItemPool pool)
+            private static IEnumerable<int> GetExactCandidates(RecipeDemand demand, ItemPool pool)
             {
                 // Exact ingredients may still care about attributes (e.g. a specific type), so let the game decide.
-                return pool.IndicesFor(demand.ExactKey).Where(i => demand.Ingredient.SatisfiesAsIngredient(pool[i], false));
+                return pool.IndicesFor(new CollectibleKey(demand.ExactClass, demand.ExactId)).Where(i => demand.Accepts(pool[i]));
             }
 
-            private static int[] GetWildcardCandidates(Demand demand, ItemPool pool, Dictionary<string, int[]> cache)
+            private static int[] GetWildcardCandidates(RecipeDemand demand, ItemPool pool, Dictionary<string, int[]> cache)
             {
                 if (cache.TryGetValue(demand.WildcardKey, out int[] cached))
                 {
@@ -918,7 +851,7 @@ namespace Enhanced_Handbook
                 var matches = new List<int>();
                 foreach (int index in pool.IndicesFor(demand.Ingredient.Type))
                 {
-                    if (demand.Ingredient.SatisfiesAsIngredient(pool[index], false))
+                    if (demand.Accepts(pool[index]))
                     {
                         matches.Add(index);
                     }

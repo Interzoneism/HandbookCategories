@@ -283,7 +283,13 @@ namespace Enhanced_Handbook
                             "Count nearby containers",
                             "Include chests, crates, ground piles and other containers near you (that you are allowed to open). The range is craftableSearchRadius in the config file (16 blocks by default).",
                             config => config.CraftableIncludeNearbyStorage,
-                            (config, on) => config.CraftableIncludeNearbyStorage = on)
+                            (config, on) => config.CraftableIncludeNearbyStorage = on),
+                        new HandbookFeatureOption(
+                            "option-craftable-fetch",
+                            "Fetch button on recipes",
+                            "A # button next to each grid recipe that pulls the missing ingredients from nearby containers into your inventory. Only shows on servers that also run Enhanced Handbook.",
+                            config => config.CraftableFetchButton,
+                            (config, on) => config.CraftableFetchButton = on)
                     }),
 
                 new HandbookFeature(
