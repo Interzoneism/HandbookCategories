@@ -27,6 +27,7 @@ Enhanced Handbook is built to be the handbook mod you add to any playthrough wit
 - **Your own tabs**: coloured category tabs, drag and drop, the Category button (create a new tab, or modify or delete the open one), `#name` search, ready-made tabs, and hiding the vanilla tabs.
 - **Item groups**: fold variants into one row, SHIFT/CTRL-click grouping, the Grouped Recipes tab (every grid-craftable item in broad groups like Tools, Weapons and Clothes with detailed subgroups inside; built automatically, so groups can't be made in it), and wood/stone/ceramic variant tabs.
 - **Recipes Only filter**: a button that lists only grid-craftable items.
+- **Craftable filter**: a button that narrows any tab, search result or group to what you can craft in the grid right now, from your inventory and nearby containers you're allowed to open. Runs entirely on your side, so it works on any server.
 - **Mouse wheel recipe browsing**: scroll over a cycling recipe or ingredient to step through it.
 
 ---
@@ -102,6 +103,10 @@ Key fields:
 | `createVariantCategories` | bool | `false` | Wood/Stone/Ceramic variant tabs (when groups are on). |
 | `showRecipesOnlyButton` | bool | `false` | Show the Recipes Only button. |
 | `onlyGridPages` | bool | `false` | State of the Recipes Only button. |
+| `showCraftableButton` | bool | `false` | Show the Craftable button. |
+| `craftableOnly` | bool | `false` | State of the Craftable button. |
+| `craftableIncludeNearbyStorage` | bool | `true` | Count items in nearby containers (that you may open), not only your own inventory. |
+| `craftableSearchRadius` | int | `16` | How far sideways, in blocks, the Craftable filter looks for containers (0 to 64). It looks 3 blocks down and 4 up. |
 | `disableOriginalSearchButton` | bool | `true` | Hide the "Orig. Search" quick toggle. |
 | `disableSlideshowScroll` | bool | `true` | Mouse wheel recipe browsing off. |
 | `seenFeatures` | array | `[]` | Optional features already seen in the panel (drives the gold dot). |

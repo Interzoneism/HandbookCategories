@@ -52,6 +52,22 @@ namespace Enhanced_Handbook
         [JsonProperty("onlyGridPages")]
         public bool OnlyGridPages { get; set; } = false;
 
+        /// <summary>Shows the "Craftable" filter button at the bottom of the handbook.</summary>
+        [JsonProperty("showCraftableButton")]
+        public bool ShowCraftableButton { get; set; }
+
+        /// <summary>The Craftable button's state: only list pages the player can craft right now.</summary>
+        [JsonProperty("craftableOnly")]
+        public bool CraftableOnly { get; set; }
+
+        /// <summary>Count items in nearby containers the player is allowed to open, not just their own inventory.</summary>
+        [JsonProperty("craftableIncludeNearbyStorage")]
+        public bool CraftableIncludeNearbyStorage { get; set; } = true;
+
+        /// <summary>How far (in blocks, sideways) the Craftable filter looks for containers. 0 to 64.</summary>
+        [JsonProperty("craftableSearchRadius")]
+        public int CraftableSearchRadius { get; set; } = 16;
+
         [JsonProperty("disableTutorialTab")]
         public bool DisableTutorialTab { get; set; }
 

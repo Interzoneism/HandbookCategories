@@ -23,6 +23,7 @@ namespace Enhanced_Handbook
         internal const string RecipesOnlyId = "recipesonly";
         internal const string WheelScrollId = "wheelscroll";
         internal const string LookupId = "lookup";
+        internal const string CraftableId = "craftable";
 
         private static List<HandbookFeature> all;
 
@@ -257,6 +258,32 @@ namespace Enhanced_Handbook
                         {
                             config.OnlyGridPages = false;
                         }
+                    }),
+
+                new HandbookFeature(
+                    CraftableId,
+                    "feature-craftable",
+                    "Craftable filter",
+                    "A button that narrows any tab, search or group to what you can craft right now.",
+                    onByDefault: false,
+                    get: config => config.ShowCraftableButton,
+                    set: (config, on) =>
+                    {
+                        config.ShowCraftableButton = on;
+                        if (!on)
+                        {
+                            config.CraftableOnly = false;
+                        }
+                    },
+                    tooltipFallback: "Counts your hotbar, backpack and crafting grid, plus nearby containers you are allowed to open. Grid recipes only.",
+                    options: new[]
+                    {
+                        new HandbookFeatureOption(
+                            "option-craftable-storage",
+                            "Count nearby containers",
+                            "Include chests, crates, ground piles and other containers near you (that you are allowed to open). The range is craftableSearchRadius in the config file (16 blocks by default).",
+                            config => config.CraftableIncludeNearbyStorage,
+                            (config, on) => config.CraftableIncludeNearbyStorage = on)
                     }),
 
                 new HandbookFeature(

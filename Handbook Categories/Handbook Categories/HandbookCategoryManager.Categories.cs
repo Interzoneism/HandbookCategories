@@ -529,6 +529,8 @@ namespace Enhanced_Handbook
             gridRecipePageCodes.Clear();
             vanillaSearchExtrasByPageCode.Clear();
 
+            var craftableRecipes = new List<(GridRecipe recipe, string pageCode)>();
+
             if (capi.World.GridRecipes != null)
             {
                 foreach (GridRecipe recipe in capi.World.GridRecipes)
@@ -547,12 +549,18 @@ namespace Enhanced_Handbook
                     if (!string.IsNullOrEmpty(page.PageCode))
                     {
                         gridRecipePageCodes.Add(page.PageCode);
+                        craftableRecipes.Add((recipe, page.PageCode));
                         if (!string.IsNullOrEmpty(recipe.RequiresTrait))
                         {
                             AddTraitSearchExtras(page.PageCode, recipe.RequiresTrait);
                         }
                     }
                 }
+            }
+
+            if (HandbookCraftable.FeatureEnabled)
+            {
+                HandbookCraftable.SetRecipes(craftableRecipes);
             }
 
             if (createVariantCategories && !createEverythingGrouped)
