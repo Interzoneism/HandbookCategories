@@ -27,6 +27,8 @@ Enhanced Handbook is built to be the handbook mod you add to any playthrough wit
 - **Your own tabs**: coloured category tabs, drag and drop, the Category button (create a new tab, or modify or delete the open one), `#name` search, ready-made tabs, and hiding the vanilla tabs.
 - **Item groups**: fold variants into one row, SHIFT/CTRL-click grouping, the Grouped Recipes tab (every grid-craftable item in broad groups like Tools, Weapons and Clothes with detailed subgroups inside; built automatically, so groups can't be made in it), and wood/stone/ceramic variant tabs.
 - **Recipes Only filter**: a button that lists only grid-craftable items.
+- **Craftable filter**: a button that narrows any tab, search result or group to what you can craft in the grid right now, from your inventory and nearby containers you're allowed to open. Runs entirely on your side, so it works on any server.
+  - **Fetch button**: on servers that also run Enhanced Handbook, a # button next to each grid recipe pulls the missing ingredients from nearby containers into your inventory. The server works out the ingredients itself, uses its own radius, and respects land claims and locks. Enhanced Handbook is not required on the server, and players without it can still join a server that has it.
 - **Mouse wheel recipe browsing**: scroll over a cycling recipe or ingredient to step through it.
 
 ---
@@ -102,6 +104,19 @@ Key fields:
 | `createVariantCategories` | bool | `false` | Wood/Stone/Ceramic variant tabs (when groups are on). |
 | `showRecipesOnlyButton` | bool | `false` | Show the Recipes Only button. |
 | `onlyGridPages` | bool | `false` | State of the Recipes Only button. |
+| `showCraftableButton` | bool | `false` | Show the Craftable button. |
+| `craftableOnly` | bool | `false` | State of the Craftable button. |
+| `craftableIncludeNearbyStorage` | bool | `true` | Count items in nearby containers (that you may open), not only your own inventory. |
+| `craftableSearchRadius` | int | `16` | How far sideways, in blocks, the Craftable filter looks for containers (0 to 64). It looks 3 blocks down and 4 up. |
+| `craftableFetchButton` | bool | `true` | Show the Fetch button on recipes (when the server allows it). |
+
+Server config (`EnhancedHandbookServer.json`, only used when the server runs the mod):
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `fetchEnabled` | bool | `true` | Allow the Fetch button. Also `/enhancedhandbookfetch on\|off\|status` (needs controlserver). |
+| `fetchRadius` | int | `16` | How far sideways Fetch takes from containers (0 to 32), plus 3 down and 4 up. |
+| `fetchCooldownMs` | int | `750` | Minimum time between two Fetch requests of one player. |
 | `disableOriginalSearchButton` | bool | `true` | Hide the "Orig. Search" quick toggle. |
 | `disableSlideshowScroll` | bool | `true` | Mouse wheel recipe browsing off. |
 | `seenFeatures` | array | `[]` | Optional features already seen in the panel (drives the gold dot). |

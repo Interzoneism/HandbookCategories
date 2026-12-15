@@ -183,6 +183,7 @@ namespace Enhanced_Handbook
             }
 
             HandbookCategoryManager.Clear();
+            HandbookCraftable.Shutdown();
             HandbookPerformancePatches.Reset();
             HandbookLookup.Reset();
             if (ReferenceEquals(Instance, this))
@@ -200,6 +201,7 @@ namespace Enhanced_Handbook
         private void OnLeaveWorld()
         {
             HandbookCategoryManager.Clear();
+            HandbookCraftable.Shutdown();
             HandbookPerformancePatches.ClearCaches();
             HandbookLookup.ClearCaches();
             AttributeRenderingLibraryCompat.Reset();
@@ -1134,6 +1136,7 @@ namespace Enhanced_Handbook
             }
 
             EnsureCustomizeButton(overviewGui);
+            EnsureCraftableToggle(__instance, overviewGui);
             if (HandbookCategoryManager.DragAndDropEnabled)
             {
                 HandbookPageDragManager.RegisterOverview(__instance, overviewGui);
@@ -1363,6 +1366,37 @@ namespace Enhanced_Handbook
             catch (Exception ex)
             {
                 HandbookCategoryManager.ClientApi?.Logger?.Error("[Enhanced Handbook] Reloading edited config files failed: {0}", ex);
+            }
+
+            try
+            {
+                HandbookCraftable.OnHandbookOpened();
+            }
+            catch (Exception ex)
+            {
+                HandbookCategoryManager.ClientApi?.Logger?.Error("[Enhanced Handbook] Craftable filter refresh failed: {0}", ex);
+            }
+        }
+
+        /// <summary>Re-runs the list filter of every open handbook, keeping its tab, search text and scroll target.</summary>
+        internal static void RefilterOpenHandbooks()
+        {
+            ICoreClientAPI api = HandbookCategoryManager.ClientApi;
+            if (api?.Gui?.OpenedGuis == null)
+            {
+                return;
+            }
+
+            foreach (GuiDialogHandbook dialog in api.Gui.OpenedGuis.OfType<GuiDialogHandbook>().ToList())
+            {
+                try
+                {
+                    dialog.FilterItems();
+                }
+                catch (Exception ex)
+                {
+                    api.Logger?.Error("[Enhanced Handbook] Re-filtering the handbook failed: {0}", ex);
+                }
             }
         }
 
@@ -1624,7 +1658,8 @@ namespace Enhanced_Handbook
                 currentSearch = searchWithoutLookup;
             }
 
-            if (HandbookCategoryManager.OriginalSearchEnabled && !hasManagedPages && lookupFilter == null)
+            // The vanilla filter knows nothing about the Craftable filter, so keep it in our hands while that is on.
+            if (HandbookCategoryManager.OriginalSearchEnabled && !hasManagedPages && lookupFilter == null && !HandbookCraftable.Active)
             {
                 return true;
             }
@@ -2023,6 +2058,77 @@ namespace Enhanced_Handbook
             }
 
             EnsureHandbookDialogPosition(overviewGui);
+        }
+
+        /// <summary>
+        /// The "Craftable" filter button, right of Customize in the bottom row, so the crowded top
+        /// row (search, Recipes Only, Orig. Search, pause) keeps its layout.
+        /// </summary>
+        private static void EnsureCraftableToggle(GuiDialogHandbook dialog, GuiComposer overviewGui)
+        {
+            ICoreClientAPI api = HandbookCategoryManager.ClientApi;
+            if (overviewGui == null || api == null || !HandbookCraftable.FeatureEnabled)
+            {
+                return;
+            }
+
+            GuiElementToggleButton existing = overviewGui.GetToggleButton(HandbookCraftable.ToggleKey);
+            if (existing != null)
+            {
+                if (existing.On != HandbookCraftable.Active)
+                {
+                    existing.SetValue(HandbookCraftable.Active);
+                }
+
+                return;
+            }
+
+            GuiElementTextButton anchor = overviewGui.GetButton(CustomizeButtonKey) ?? overviewGui.GetButton("backButton");
+            if (anchor?.Bounds == null)
+            {
+                return;
+            }
+
+            CairoFont font = CairoFont.WhiteDetailText();
+            string text = HandbookFeatures.Text("toggle-craftable", "Craftable");
+            double width = MeasureButtonTextWidth(font, text) + 8.0;
+            double height = anchor.Bounds.fixedHeight > 0 ? anchor.Bounds.fixedHeight : 22.0;
+
+            ElementBounds bounds = anchor.Bounds.CopyOffsetedSibling(anchor.Bounds.fixedWidth + 2 * anchor.Bounds.fixedPaddingX + 10.0, 0.0);
+            // Same padding as the text buttons beside it, so it lines up and is just as tall.
+            bounds.fixedWidth = width;
+            bounds.fixedHeight = height;
+            EnsureOverviewParentBounds(overviewGui, bounds, anchor.Bounds);
+
+            var toggle = new LeftReleaseToggleButton(api, string.Empty, text, font, on => OnCraftableToggled(dialog, on), bounds, toggleable: true);
+            toggle.SetValue(HandbookCraftable.Active);
+            overviewGui.AddInteractiveElement(toggle, HandbookCraftable.ToggleKey);
+
+            EnsureButtonTooltip(
+                overviewGui,
+                HandbookCraftable.HoverKey,
+                HandbookFeatures.Text("tooltip-craftable", "Only show what you can craft right now from your inventory and nearby containers."),
+                bounds);
+
+            overviewGui.ReCompose();
+            EnsureHandbookDialogPosition(overviewGui);
+        }
+
+        private static void OnCraftableToggled(GuiDialogHandbook dialog, bool enabled)
+        {
+            if (!HandbookCraftable.TrySetFilter(enabled))
+            {
+                return;
+            }
+
+            HandbookCategoryManager.ClientApi?.Gui?.PlaySound("menubutton_press");
+
+            // Off: show everything again at once. On: the last result shows (empty the first time)
+            // until the new check finishes a few milliseconds later and RefilterOpenHandbooks updates it.
+            if (dialog != null)
+            {
+                dialog.FilterItems();
+            }
         }
 
         private static bool OnCustomizeClicked()
