@@ -57,7 +57,7 @@ namespace Enhanced_Handbook
                     continue;
                 }
 
-                bool wildcard = cell.IsWildCard;
+                bool wildcard = cell.MatchingType > EnumRecipeMatchType.Exact;
                 ItemStack resolved = cell.ResolvedItemStack;
                 if (!wildcard && resolved?.Collectible == null)
                 {

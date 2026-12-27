@@ -234,7 +234,7 @@ namespace Enhanced_Handbook
 
             ItemPool pool;
             bool hasTraitCheck;
-            Func<string, bool> traitCheck;
+            System.Func<string, bool> traitCheck;
             try
             {
                 pool = TakeSnapshot(capi);
@@ -479,7 +479,7 @@ namespace Enhanced_Handbook
             return false;
         }
 
-        private static Func<string, bool> CreateTraitCheck(ICoreClientAPI api, out bool available)
+        private static System.Func<string, bool> CreateTraitCheck(ICoreClientAPI api, out bool available)
         {
             CharacterSystem characters = api.ModLoader.GetModSystem<CharacterSystem>();
             IPlayer player = api.World.Player;
@@ -518,7 +518,7 @@ namespace Enhanced_Handbook
         // Check (worker thread)
         // ---------------------------------------------------------------------------------------
 
-        private static HashSet<string> ComputeCraftablePages(RecipeEntry[] recipeList, ItemPool pool, Func<string, bool> hasTrait)
+        private static HashSet<string> ComputeCraftablePages(RecipeEntry[] recipeList, ItemPool pool, System.Func<string, bool> hasTrait)
         {
             var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (recipeList == null || recipeList.Length == 0 || pool.IsEmpty)
