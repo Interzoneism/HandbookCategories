@@ -105,7 +105,7 @@ namespace Enhanced_Handbook
                 return;
             }
 
-            GuiElementTextButton createButton = overviewGui.GetButton(CreateCategoryButtonKey);
+            GuiElementTextButton createButton = overviewGui.FindElement<GuiElementTextButton>(CreateCategoryButtonKey);
             if (createButton == null)
             {
                 return;
@@ -313,7 +313,7 @@ namespace Enhanced_Handbook
                 return;
             }
 
-            GuiElementTextButton button = composer.GetButton(CreateCategoryButtonKey);
+            GuiElementTextButton button = composer.FindElement<GuiElementTextButton>(CreateCategoryButtonKey);
             if (button == null)
             {
                 trackedCreateButtonComposer = null;
@@ -780,8 +780,10 @@ namespace Enhanced_Handbook
             }
 
             string closeText = Lang.Get(CloseButtonLangKey)?.Trim();
+            // Still there when another mod builds the overview itself.
+            string vanillaCloseText = Lang.Get(VanillaCloseButtonLangKey)?.Trim();
             GuiElementTextButton candidate = composer.LastAddedElement as GuiElementTextButton;
-            if (IsCloseButtonCandidate(candidate, closeText))
+            if (IsCloseButtonCandidate(candidate, closeText) || IsCloseButtonCandidate(candidate, vanillaCloseText))
             {
                 return candidate;
             }
@@ -800,7 +802,7 @@ namespace Enhanced_Handbook
                             continue;
                         }
 
-                        if (IsCloseButtonCandidate(button, closeText))
+                        if (IsCloseButtonCandidate(button, closeText) || IsCloseButtonCandidate(button, vanillaCloseText))
                         {
                             return button;
                         }

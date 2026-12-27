@@ -231,7 +231,7 @@ namespace Enhanced_Handbook
             }
 
             GuiComposer overviewGui = OverviewGuiField?.GetValue(dialog) as GuiComposer;
-            GuiElementTextButton backButton = overviewGui?.GetButton("backButton");
+            GuiElementTextButton backButton = overviewGui.FindElement<GuiElementTextButton>("backButton");
             if (backButton == null)
             {
                 return;

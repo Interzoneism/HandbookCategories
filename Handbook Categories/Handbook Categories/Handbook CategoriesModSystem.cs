@@ -1034,6 +1034,18 @@ namespace Enhanced_Handbook
         }
     }
 
+    internal static class GuiComposerLookup
+    {
+        /// <summary>
+        /// Like the game's GetButton, GetToggleButton and so on, but null instead of an
+        /// InvalidCastException when another mod put a different kind of element under the key.
+        /// </summary>
+        internal static T FindElement<T>(this GuiComposer composer, string key) where T : GuiElement
+        {
+            return composer?.GetElement(key) as T;
+        }
+    }
+
     internal static class HandbookCategoryPatches
     {
         private const string SearchHelpButtonKey = "handbookcategories-search-help";
@@ -1162,25 +1174,60 @@ namespace Enhanced_Handbook
                 return;
             }
 
-            EnsureHandbookDialogPosition(overviewGui);
-
-            EnsureRecipesOnlyToggle(__instance, overviewGui);
-            EnsureCraftableToggle(__instance, overviewGui);
-            LayoutTitleBarButtons(__instance, overviewGui);
-
-            if (HandbookCategoryManager.CustomCategoriesEnabled)
+            // Another mod may have changed, moved or removed the elements these steps build on. A step
+            // that can't cope is skipped (and logged once), so the handbook still opens.
+            RunOverviewStep(overviewGui, "dialog position", () => EnsureHandbookDialogPosition(overviewGui));
+            RunOverviewStep(overviewGui, "Recipes Only button", () => EnsureRecipesOnlyToggle(__instance, overviewGui));
+            RunOverviewStep(overviewGui, "Craftable button", () => EnsureCraftableToggle(__instance, overviewGui));
+            RunOverviewStep(overviewGui, "title bar layout", () => LayoutTitleBarButtons(__instance, overviewGui));
+            RunOverviewStep(overviewGui, "Category button", () =>
             {
-                EnsureCreateButton(__instance, overviewGui);
+                if (HandbookCategoryManager.CustomCategoriesEnabled)
+                {
+                    EnsureCreateButton(__instance, overviewGui);
+                }
+                else
+                {
+                    HandbookCategoryManager.ForgetCreateButton();
+                }
+            });
+            RunOverviewStep(overviewGui, "Customize button", () => EnsureCustomizeButton(overviewGui));
+            RunOverviewStep(overviewGui, "drag and drop", () =>
+            {
+                if (HandbookCategoryManager.DragAndDropEnabled)
+                {
+                    HandbookPageDragManager.RegisterOverview(__instance, overviewGui);
+                }
+            });
+        }
+
+        private static readonly HashSet<string> failedOverviewSteps = new();
+
+        private static void RunOverviewStep(GuiComposer overviewGui, string name, Action step)
+        {
+            try
+            {
+                step();
             }
-            else
+            catch (Exception ex)
             {
-                HandbookCategoryManager.ForgetCreateButton();
-            }
+                if (failedOverviewSteps.Add(name))
+                {
+                    HandbookCategoryManager.ClientApi?.Logger?.Error(
+                        "[Enhanced Handbook] Could not set up the handbook's {0}, probably because another mod changes the same part. The handbook works without it: {1}", name, ex);
+                }
 
-            EnsureCustomizeButton(overviewGui);
-            if (HandbookCategoryManager.DragAndDropEnabled)
-            {
-                HandbookPageDragManager.RegisterOverview(__instance, overviewGui);
+                try
+                {
+                    if (!overviewGui.Composed)
+                    {
+                        overviewGui.ReCompose();
+                    }
+                }
+                catch (Exception)
+                {
+                    // Already logged above.
+                }
             }
         }
 
@@ -1800,7 +1847,7 @@ namespace Enhanced_Handbook
             EnsureOverviewParentBounds(overviewGui, targetBounds);
             ElementBounds hoverBounds = targetBounds.FlatCopy();
             EnsureOverviewParentBounds(overviewGui, hoverBounds, targetBounds);
-            GuiElementHoverText hoverText = overviewGui.GetHoverText(hoverKey);
+            GuiElementHoverText hoverText = overviewGui.FindElement<GuiElementHoverText>(hoverKey);
 
             if (hoverText == null)
             {
@@ -1838,8 +1885,8 @@ namespace Enhanced_Handbook
             const double pauseButtonDefaultX = 360.0;
             const double pauseButtonDefaultY = 5.0;
 
-            GuiElementToggleButton pauseButton = overviewGui.GetToggleButton("pausegame");
-            GuiElementTextInput searchInput = overviewGui.GetTextInput("searchField");
+            GuiElementToggleButton pauseButton = overviewGui.FindElement<GuiElementToggleButton>("pausegame");
+            GuiElementTextInput searchInput = overviewGui.FindElement<GuiElementTextInput>("searchField");
 
             ElementBounds searchHelpBounds = GetSearchHelpBounds(overviewGui);
 
@@ -1847,8 +1894,8 @@ namespace Enhanced_Handbook
             ElementBounds originalSearchBounds = null;
             ElementBounds recipesOnlyBounds = null;
 
-            GuiElementToggleButton originalSearchToggle = overviewGui.GetToggleButton(HandbookCategoryManager.OriginalSearchToggleKey);
-            GuiElementToggleButton recipesToggle = overviewGui.GetToggleButton(HandbookCategoryManager.RecipesOnlyToggleKey);
+            GuiElementToggleButton originalSearchToggle = overviewGui.FindElement<GuiElementToggleButton>(HandbookCategoryManager.OriginalSearchToggleKey);
+            GuiElementToggleButton recipesToggle = overviewGui.FindElement<GuiElementToggleButton>(HandbookCategoryManager.RecipesOnlyToggleKey);
 
             if (pauseButton?.Bounds != null)
             {
@@ -2077,12 +2124,12 @@ namespace Enhanced_Handbook
         private static void EnsureCustomizeButton(GuiComposer overviewGui)
         {
             ICoreClientAPI api = HandbookCategoryManager.ClientApi;
-            if (overviewGui == null || api == null || overviewGui.GetButton(CustomizeButtonKey) != null)
+            if (overviewGui == null || api == null || overviewGui.FindElement<GuiElementTextButton>(CustomizeButtonKey) != null)
             {
                 return;
             }
 
-            GuiElementTextButton backButton = overviewGui.GetButton("backButton");
+            GuiElementTextButton backButton = overviewGui.FindElement<GuiElementTextButton>("backButton");
             if (backButton?.Bounds == null)
             {
                 return;
@@ -2140,7 +2187,7 @@ namespace Enhanced_Handbook
                 return;
             }
 
-            GuiElementToggleButton existing = overviewGui.GetToggleButton(HandbookCraftable.ToggleKey);
+            GuiElementToggleButton existing = overviewGui.FindElement<GuiElementToggleButton>(HandbookCraftable.ToggleKey);
             if (existing != null)
             {
                 if (existing.On != HandbookCraftable.Active)
@@ -2151,16 +2198,16 @@ namespace Enhanced_Handbook
                 return;
             }
 
-            GuiElementToggleButton neighbour = overviewGui.GetToggleButton("pausegame")
-                ?? overviewGui.GetToggleButton(HandbookCategoryManager.RecipesOnlyToggleKey)
-                ?? overviewGui.GetToggleButton(HandbookCategoryManager.OriginalSearchToggleKey);
+            GuiElementToggleButton neighbour = overviewGui.FindElement<GuiElementToggleButton>("pausegame")
+                ?? overviewGui.FindElement<GuiElementToggleButton>(HandbookCategoryManager.RecipesOnlyToggleKey)
+                ?? overviewGui.FindElement<GuiElementToggleButton>(HandbookCategoryManager.OriginalSearchToggleKey);
 
             CairoFont font = neighbour?.Font ?? CairoFont.WhiteDetailText();
             string text = HandbookFeatures.Text("toggle-craftable", "Craftable");
 
             // In multiplayer there may be no other button to line up with; use the pause button's usual place.
             ElementBounds bounds = neighbour?.Bounds?.CopyOffsetedSibling() ?? ElementBounds.Fixed(360.0, 5.0, 100.0, 22.0);
-            EnsureOverviewParentBounds(overviewGui, bounds, neighbour?.Bounds, overviewGui.GetTextInput("searchField")?.Bounds);
+            EnsureOverviewParentBounds(overviewGui, bounds, neighbour?.Bounds, overviewGui.FindElement<GuiElementTextInput>("searchField")?.Bounds);
 
             var toggle = new LeftReleaseToggleButton(api, string.Empty, text, font, on => OnCraftableToggled(dialog, on), bounds, toggleable: true);
             toggle.SetValue(HandbookCraftable.Active);
@@ -2193,7 +2240,7 @@ namespace Enhanced_Handbook
                 ("pausegame", null)
             })
             {
-                GuiElementToggleButton button = overviewGui.GetToggleButton(key);
+                GuiElementToggleButton button = overviewGui.FindElement<GuiElementToggleButton>(key);
                 if (button?.Bounds != null && !string.IsNullOrEmpty(button.Text))
                 {
                     buttons.Add((button, hoverKey));
@@ -2208,28 +2255,31 @@ namespace Enhanced_Handbook
             ElementBounds last = buttons[^1].Button.Bounds;
             last.CalcWorldBounds();
             double scale = RuntimeEnv.GUIScale > 0 ? RuntimeEnv.GUIScale : 1.0;
-            double rowOffset = (last.absX - overviewGui.Bounds.absX) / scale - last.fixedX;
             double titleEnd = GuiStyle.ElementToDialogPadding + MeasureTextWidth(CairoFont.WhiteSmallText(), dialog.DialogTitle);
 
             double[] widths = buttons.Select(entry => MeasureTextWidth(entry.Button.Font, entry.Button.Text) + 2 * textPadding).ToArray();
+            // Measured from the dialog's left edge.
+            double dialogX = overviewGui.Bounds.absX;
             double[] positions = GetButtonRowPositions(
                 widths,
-                rightEdge: last.fixedX + last.fixedWidth,
+                rightEdge: (last.absX - dialogX + last.OuterWidth) / scale,
                 spacing: 10.0,
-                minLeft: titleEnd + titleSpacing - rowOffset,
+                minLeft: titleEnd + titleSpacing,
                 maxRightShift);
 
             for (int i = 0; i < buttons.Count; i++)
             {
                 ElementBounds bounds = buttons[i].Button.Bounds;
-                bounds.fixedX = positions[i];
                 bounds.fixedWidth = widths[i];
                 bounds.CalcWorldBounds();
+                // Move by the difference, which works whatever parent or alignment the button has.
+                bounds.fixedX += positions[i] - (bounds.absX - dialogX) / scale;
+                bounds.CalcWorldBounds();
 
-                GuiElementHoverText hover = buttons[i].HoverKey == null ? null : overviewGui.GetHoverText(buttons[i].HoverKey);
+                GuiElementHoverText hover = buttons[i].HoverKey == null ? null : overviewGui.FindElement<GuiElementHoverText>(buttons[i].HoverKey);
                 if (hover?.Bounds != null)
                 {
-                    hover.Bounds.fixedX = positions[i];
+                    hover.Bounds.fixedX = bounds.fixedX;
                     hover.Bounds.fixedWidth = widths[i];
                     hover.Bounds.CalcWorldBounds();
                 }
@@ -2288,7 +2338,7 @@ namespace Enhanced_Handbook
                 return;
             }
 
-            GuiElementTextButton existingButton = overviewGui.GetButton(HandbookCategoryManager.CreateCategoryButtonKey);
+            GuiElementTextButton existingButton = overviewGui.FindElement<GuiElementTextButton>(HandbookCategoryManager.CreateCategoryButtonKey);
             if (existingButton != null)
             {
                 EnsureOverviewParentBounds(overviewGui, existingButton.Bounds);
@@ -2341,7 +2391,7 @@ namespace Enhanced_Handbook
 
         private static bool EnsureCreateButtonTooltip(GuiComposer overviewGui)
         {
-            GuiElementTextButton createButton = overviewGui?.GetButton(HandbookCategoryManager.CreateCategoryButtonKey);
+            GuiElementTextButton createButton = overviewGui.FindElement<GuiElementTextButton>(HandbookCategoryManager.CreateCategoryButtonKey);
             if (createButton?.Bounds == null)
             {
                 return false;
@@ -2389,7 +2439,7 @@ namespace Enhanced_Handbook
                 return bounds;
             }
 
-            GuiElementTextButton backButton = overviewGui?.GetButton("backButton");
+            GuiElementTextButton backButton = overviewGui.FindElement<GuiElementTextButton>("backButton");
             if (backButton != null)
             {
                 ElementBounds bounds = backButton.Bounds.CopyOffsetedSibling(backButton.Bounds.fixedWidth + defaultSpacing, 0.0);
@@ -2398,7 +2448,7 @@ namespace Enhanced_Handbook
                 return bounds;
             }
 
-            GuiElementToggleButton recipesToggle = overviewGui?.GetToggleButton(HandbookCategoryManager.RecipesOnlyToggleKey);
+            GuiElementToggleButton recipesToggle = overviewGui.FindElement<GuiElementToggleButton>(HandbookCategoryManager.RecipesOnlyToggleKey);
             if (recipesToggle != null && recipesToggle.Bounds != null)
             {
                 ElementBounds bounds = recipesToggle.Bounds.CopyOffsetedSibling(recipesToggle.Bounds.fixedWidth + defaultSpacing, 0.0);
@@ -2407,7 +2457,7 @@ namespace Enhanced_Handbook
                 return bounds;
             }
 
-            GuiElementTextInput searchInput = overviewGui?.GetTextInput("searchField");
+            GuiElementTextInput searchInput = overviewGui.FindElement<GuiElementTextInput>("searchField");
             if (searchInput != null)
             {
                 ElementBounds bounds = searchInput.Bounds.CopyOffsetedSibling(searchInput.Bounds.fixedWidth + defaultSpacing, 0.0);
