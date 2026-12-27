@@ -103,8 +103,7 @@ namespace Enhanced_Handbook
         private static readonly Dictionary<string, GroupHandbookPage> groupByHiddenCategoryCode = new(StringComparer.Ordinal);
         private static readonly Dictionary<string, List<GroupHandbookPage>> groupPagesByDisplayCategory = new(StringComparer.Ordinal);
         private static readonly Dictionary<GuiDialogHandbook, PendingGroupCreation> pendingGroupCreations = new();
-        private static readonly Dictionary<GuiDialogHandbook, Stack<GroupNavigationState>> groupNavigationHistory = new();
-        private static readonly Dictionary<string, (string ReturnCategory, float ScrollPosition)> persistentGroupReturnByCode = new();
+        private static readonly Dictionary<GuiDialogHandbook, Stack<NavigationEntry>> navigationHistory = new();
         private static readonly Dictionary<string, WoodVariantGroupBuilder> woodVariantGroupsByKey = new(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, string> woodVariantGroupAliases = new(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, StoneVariantGroupBuilder> stoneVariantGroupsByKey = new(StringComparer.OrdinalIgnoreCase);
@@ -688,20 +687,68 @@ namespace Enhanced_Handbook
             internal int SortHint { get; init; }
         }
 
-        private sealed class GroupNavigationState
+        internal sealed class NavigationEntry
         {
-            internal GroupNavigationState(string previousCategoryCode, string hiddenCategoryCode, float scrollPosition)
+            private NavigationEntry(
+                bool isDetail,
+                GuiHandbookPage detailPage,
+                string categoryCode,
+                string activeTabCategoryCode,
+                string searchText,
+                float scrollPosition,
+                string enteredGroupHiddenCode)
             {
-                PreviousCategoryCode = previousCategoryCode;
-                HiddenCategoryCode = hiddenCategoryCode;
+                IsDetail = isDetail;
+                DetailPage = detailPage;
+                CategoryCode = categoryCode;
+                ActiveTabCategoryCode = activeTabCategoryCode;
+                SearchText = searchText ?? string.Empty;
                 ScrollPosition = scrollPosition;
+                EnteredGroupHiddenCode = enteredGroupHiddenCode;
             }
 
-            internal string PreviousCategoryCode { get; }
+            internal static NavigationEntry ForOverview(
+                string categoryCode,
+                string activeTabCategoryCode,
+                string searchText,
+                float scrollPosition,
+                string enteredGroupHiddenCode = null)
+            {
+                return new NavigationEntry(
+                    isDetail: false,
+                    detailPage: null,
+                    categoryCode: categoryCode,
+                    activeTabCategoryCode: activeTabCategoryCode,
+                    searchText: searchText,
+                    scrollPosition: scrollPosition,
+                    enteredGroupHiddenCode: enteredGroupHiddenCode);
+            }
 
-            internal string HiddenCategoryCode { get; }
+            internal static NavigationEntry ForDetail(GuiHandbookPage detailPage, float scrollPosition)
+            {
+                return new NavigationEntry(
+                    isDetail: true,
+                    detailPage: detailPage,
+                    categoryCode: null,
+                    activeTabCategoryCode: null,
+                    searchText: null,
+                    scrollPosition: scrollPosition,
+                    enteredGroupHiddenCode: null);
+            }
+
+            internal bool IsDetail { get; }
+
+            internal GuiHandbookPage DetailPage { get; }
+
+            internal string CategoryCode { get; }
+
+            internal string ActiveTabCategoryCode { get; }
+
+            internal string SearchText { get; }
 
             internal float ScrollPosition { get; }
+
+            internal string EnteredGroupHiddenCode { get; }
         }
 
         private readonly struct SearchQuery

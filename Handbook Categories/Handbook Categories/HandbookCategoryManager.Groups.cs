@@ -1073,18 +1073,27 @@ namespace Enhanced_Handbook
                 return;
             }
 
-            if (!groupNavigationHistory.TryGetValue(dialog, out Stack<GroupNavigationState> stack) || stack.Count == 0)
+            if (!navigationHistory.TryGetValue(dialog, out Stack<NavigationEntry> stack) || stack.Count == 0)
             {
                 return;
             }
 
-            Stack<GroupNavigationState> retained = new();
+            Stack<NavigationEntry> retained = new();
             while (stack.Count > 0)
             {
-                GroupNavigationState state = stack.Pop();
-                if (!string.Equals(state.HiddenCategoryCode, hiddenCategoryCode, StringComparison.Ordinal))
+                NavigationEntry entry = stack.Pop();
+                if (entry == null)
                 {
-                    retained.Push(state);
+                    continue;
+                }
+
+                bool referencesRemovedGroup = !entry.IsDetail
+                    && (string.Equals(entry.CategoryCode, hiddenCategoryCode, StringComparison.Ordinal)
+                        || string.Equals(entry.EnteredGroupHiddenCode, hiddenCategoryCode, StringComparison.Ordinal));
+
+                if (!referencesRemovedGroup)
+                {
+                    retained.Push(entry);
                 }
             }
 
@@ -1095,7 +1104,7 @@ namespace Enhanced_Handbook
 
             if (stack.Count == 0)
             {
-                groupNavigationHistory.Remove(dialog);
+                navigationHistory.Remove(dialog);
             }
         }
 
@@ -1347,21 +1356,21 @@ namespace Enhanced_Handbook
                 return null;
             }
 
-            if (!groupNavigationHistory.TryGetValue(dialog, out Stack<GroupNavigationState> stack) || stack == null || stack.Count == 0)
+            if (!navigationHistory.TryGetValue(dialog, out Stack<NavigationEntry> stack) || stack == null || stack.Count == 0)
             {
                 return null;
             }
 
-            foreach (GroupNavigationState state in stack)
+            foreach (NavigationEntry entry in stack)
             {
-                if (state == null)
+                if (entry == null || entry.IsDetail)
                 {
                     continue;
                 }
 
-                if (string.Equals(state.HiddenCategoryCode, hiddenCategoryCode, StringComparison.Ordinal))
+                if (string.Equals(entry.EnteredGroupHiddenCode, hiddenCategoryCode, StringComparison.Ordinal))
                 {
-                    return state.PreviousCategoryCode;
+                    return entry.CategoryCode;
                 }
             }
 
@@ -1442,8 +1451,7 @@ namespace Enhanced_Handbook
             groupByHiddenCategoryCode.Clear();
             groupPagesByDisplayCategory.Clear();
             pendingGroupCreations.Clear();
-            groupNavigationHistory.Clear();
-            persistentGroupReturnByCode.Clear();
+            navigationHistory.Clear();
             ResetNextGroupIdFromConfig();
         }
 

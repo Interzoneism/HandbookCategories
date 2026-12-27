@@ -1,43 +1,50 @@
 using System;
 using System.Collections;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Reflection;
-using System.Text;
-using Cairo;
+using HarmonyLib;
 using Vintagestory.API.Client;
-using Vintagestory.API.Common;
-using Vintagestory.API.Config;
-using Vintagestory.API.Datastructures;
-using Vintagestory.API.MathTools;
-using Vintagestory.API.Util;
 using Vintagestory.GameContent;
 
 namespace Enhanced_Handbook
 {
     internal static partial class HandbookCategoryManager
     {
+        private static readonly MethodInfo InitDetailGuiMethod = AccessTools.Method(typeof(GuiDialogHandbook), "initDetailGui");
+        private static readonly FieldInfo DetailViewGuiField = AccessTools.Field(typeof(GuiDialogHandbook), "detailViewGui");
+        private static readonly FieldInfo PageNumberByPageCodeField = AccessTools.Field(typeof(GuiDialogHandbook), "pageNumberByPageCode");
+        private static readonly FieldInfo AllHandbookPagesField = AccessTools.Field(typeof(GuiDialogHandbook), "allHandbookPages");
+        private static readonly FieldInfo DialogCapiField = AccessTools.Field(typeof(GuiDialog), "capi");
+
+        private static bool HasLiveGui(GuiDialogHandbook dialog)
+        {
+            return dialog != null
+                && DialogCapiField?.GetValue(dialog) != null
+                && OverviewGuiField?.GetValue(dialog) is GuiComposer;
+        }
+
         private static void PruneGroupNavigationHistory()
         {
-            if (groupNavigationHistory.Count == 0)
+            if (navigationHistory.Count == 0)
             {
                 return;
             }
 
-            foreach (GuiDialogHandbook dialog in groupNavigationHistory.Keys.ToList())
+            foreach (GuiDialogHandbook dialog in navigationHistory.Keys.ToList())
             {
-                if (!groupNavigationHistory.TryGetValue(dialog, out Stack<GroupNavigationState> stack) || stack == null)
+                if (!navigationHistory.TryGetValue(dialog, out Stack<NavigationEntry> stack) || stack == null)
                 {
-                    groupNavigationHistory.Remove(dialog);
+                    navigationHistory.Remove(dialog);
                     continue;
                 }
 
-                List<GroupNavigationState> kept = stack
-                    .Where(state => state != null
-                        && !string.IsNullOrEmpty(state.HiddenCategoryCode)
-                        && groupByHiddenCategoryCode.ContainsKey(state.HiddenCategoryCode))
+                List<NavigationEntry> kept = stack
+                    .Where(entry => entry != null
+                        && (entry.IsDetail
+                            || string.IsNullOrEmpty(entry.CategoryCode)
+                            || !entry.CategoryCode.StartsWith(GroupCategoryCodePrefix, StringComparison.Ordinal)
+                            || groupByHiddenCategoryCode.ContainsKey(entry.CategoryCode)))
                     .ToList();
 
                 if (kept.Count == stack.Count)
@@ -47,7 +54,7 @@ namespace Enhanced_Handbook
 
                 if (kept.Count == 0)
                 {
-                    groupNavigationHistory.Remove(dialog);
+                    navigationHistory.Remove(dialog);
                     continue;
                 }
 
@@ -59,110 +66,53 @@ namespace Enhanced_Handbook
             }
         }
 
-        private static void PushGroupNavigation(GuiDialogHandbook dialog, string hiddenCategoryCode, string previousCategoryCode, float scrollPosition)
+        private static void PushNavigationEntry(GuiDialogHandbook dialog, NavigationEntry entry)
         {
-            if (dialog == null || string.IsNullOrEmpty(hiddenCategoryCode))
+            if (dialog == null || entry == null)
             {
                 return;
             }
 
-            if (!groupNavigationHistory.TryGetValue(dialog, out Stack<GroupNavigationState> stack))
+            if (!navigationHistory.TryGetValue(dialog, out Stack<NavigationEntry> stack))
             {
-                stack = new Stack<GroupNavigationState>();
-                groupNavigationHistory[dialog] = stack;
+                stack = new Stack<NavigationEntry>();
+                navigationHistory[dialog] = stack;
             }
 
-            stack.Push(new GroupNavigationState(previousCategoryCode, hiddenCategoryCode, scrollPosition));
+            stack.Push(entry);
+        }
+
+        internal static void ClearNavigationHistory(GuiDialogHandbook dialog)
+        {
+            if (dialog == null)
+            {
+                return;
+            }
+
+            navigationHistory.Remove(dialog);
+            UpdateBackButtonState(dialog);
+        }
+
+        internal static bool HasNavigationHistory(GuiDialogHandbook dialog)
+        {
+            return dialog != null
+                && navigationHistory.TryGetValue(dialog, out Stack<NavigationEntry> stack)
+                && stack != null
+                && stack.Count > 0;
         }
 
         internal static void SynchronizeActiveGroupWithCurrentCategory(GuiDialogHandbook dialog)
         {
-            // Group navigation is keyed directly from currentCatgoryCode and browse history.
-            // Keep this hook for the FilterItems patch and for compatibility with older
-            // builds that tracked a second per-dialog copy of the active group code.
+            // Group navigation is keyed directly from currentCatgoryCode and navigationHistory.
+            // Keep this hook for the FilterItems patch and compatibility.
             if (dialog == null)
             {
                 return;
             }
         }
 
-        private static bool TryGetActiveGroupNavigationState(GuiDialogHandbook dialog, out GroupNavigationState state)
-        {
-            state = null;
-
-            if (dialog == null)
-            {
-                return false;
-            }
-
-            EnsureNavigationStateForCurrentGroup(dialog);
-
-            if (!groupNavigationHistory.TryGetValue(dialog, out Stack<GroupNavigationState> stack) || stack == null || stack.Count == 0)
-            {
-                return false;
-            }
-
-            if (!TryGetActiveGroupHiddenCategoryCode(dialog, stack, out string hiddenCategoryCode))
-            {
-                return false;
-            }
-
-            foreach (GroupNavigationState candidate in stack)
-            {
-                if (candidate != null && string.Equals(candidate.HiddenCategoryCode, hiddenCategoryCode, StringComparison.Ordinal))
-                {
-                    state = candidate;
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
         /// <summary>
-        /// When the dialog is showing a group's contents but no navigation state exists for it
-        /// (for example the history was lost, or the group was entered some other way), record
-        /// one that returns to the group's own category so Back always has somewhere to go.
-        /// </summary>
-        private static void EnsureNavigationStateForCurrentGroup(GuiDialogHandbook dialog)
-        {
-            string currentCode = dialog?.currentCatgoryCode;
-            if (string.IsNullOrEmpty(currentCode)
-                || !groupByHiddenCategoryCode.TryGetValue(currentCode, out GroupHandbookPage groupPage)
-                || groupPage == null)
-            {
-                return;
-            }
-
-            if (groupNavigationHistory.TryGetValue(dialog, out Stack<GroupNavigationState> stack)
-                && stack != null
-                && stack.Any(state => state != null && string.Equals(state.HiddenCategoryCode, currentCode, StringComparison.Ordinal)))
-            {
-                return;
-            }
-
-            string returnCategory;
-            float scrollPosition = 0f;
-            if (persistentGroupReturnByCode.TryGetValue("grpback_" + currentCode, out (string ReturnCategory, float ScrollPosition) persistentReturn))
-            {
-                returnCategory = persistentReturn.ReturnCategory;
-                scrollPosition = persistentReturn.ScrollPosition;
-            }
-            else
-            {
-                returnCategory = ResolveGroupDisplayCategoryCode(groupPage);
-            }
-
-            if (string.Equals(returnCategory, currentCode, StringComparison.Ordinal))
-            {
-                returnCategory = null;
-            }
-
-            PushGroupNavigation(dialog, currentCode, returnCategory, scrollPosition);
-        }
-
-        /// <summary>
-        /// Returns the category a group's Back button leads to, or null when the code is not a group.
+        /// Returns the real tab category a group leads back to, or false when the code is not a group.
         /// </summary>
         internal static bool TryGetGroupReturnCategory(GuiDialogHandbook dialog, string hiddenCategoryCode, out string returnCategory)
         {
@@ -174,23 +124,24 @@ namespace Enhanced_Handbook
                 return false;
             }
 
-            if (persistentGroupReturnByCode.TryGetValue("grpback_" + hiddenCategoryCode, out (string ReturnCategory, float ScrollPosition) persistentReturn))
-            {
-                returnCategory = persistentReturn.ReturnCategory;
-            }
-            else
-            {
-                returnCategory = GetActiveGroupDisplayCategory(dialog, hiddenCategoryCode) ?? ResolveGroupDisplayCategoryCode(groupPage);
-            }
+            returnCategory = GetActiveGroupDisplayCategory(dialog, hiddenCategoryCode)
+                ?? ResolveGroupDisplayCategoryCode(groupPage);
 
-            // Follow nested (legacy) groups up to a real tab.
+            // Follow nested groups up to a real tab.
             int guard = 0;
             while (!string.IsNullOrEmpty(returnCategory)
                 && groupByHiddenCategoryCode.TryGetValue(returnCategory, out GroupHandbookPage parent)
                 && parent != null
                 && guard++ < 8)
             {
-                returnCategory = ResolveGroupDisplayCategoryCode(parent);
+                string next = GetActiveGroupDisplayCategory(dialog, returnCategory)
+                    ?? ResolveGroupDisplayCategoryCode(parent);
+                if (string.Equals(next, returnCategory, StringComparison.Ordinal))
+                {
+                    break;
+                }
+
+                returnCategory = next;
             }
 
             return true;
@@ -213,7 +164,7 @@ namespace Enhanced_Handbook
                 return;
             }
 
-            if (TryGetGroupReturnCategory(dialog, hiddenCategoryCode, out string returnCategory) && !string.IsNullOrEmpty(returnCategory))
+            if (TryGetGroupReturnCategory(dialog, hiddenCategoryCode, out string returnCategory))
             {
                 EnsureActiveTabMatchesCategory(dialog, returnCategory);
             }
@@ -238,6 +189,28 @@ namespace Enhanced_Handbook
             return false;
         }
 
+        private static bool TryGetCurrentDetailEntry(GuiDialogHandbook dialog, out BrowseHistoryElement detailElement)
+        {
+            detailElement = null;
+            if (dialog == null || BrowseHistoryField == null)
+            {
+                return false;
+            }
+
+            if (BrowseHistoryField.GetValue(dialog) is Stack<BrowseHistoryElement> history
+                && history.Count > 0)
+            {
+                BrowseHistoryElement top = history.Peek();
+                if (top?.Page != null)
+                {
+                    detailElement = top;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         internal static bool ShouldEnableBackButton(GuiDialogHandbook dialog, bool baseEnabled)
         {
             if (dialog == null)
@@ -245,7 +218,9 @@ namespace Enhanced_Handbook
                 return baseEnabled;
             }
 
-            return baseEnabled || TryGetActiveGroupNavigationState(dialog, out _);
+            return baseEnabled
+                || HasNavigationHistory(dialog)
+                || IsGroupHiddenCategory(dialog.currentCatgoryCode);
         }
 
         internal static void UpdateBackButtonState(GuiDialogHandbook dialog)
@@ -262,9 +237,7 @@ namespace Enhanced_Handbook
                 return;
             }
 
-            bool hasHistory = HasBrowseHistory(dialog);
-            bool isViewingGroupPage = TryGetActiveGroupNavigationState(dialog, out _);
-            bool shouldEnable = hasHistory || isViewingGroupPage;
+            bool shouldEnable = ShouldEnableBackButton(dialog, HasBrowseHistory(dialog));
             if (backButton.Enabled != shouldEnable)
             {
                 backButton.Enabled = shouldEnable;
@@ -325,35 +298,321 @@ namespace Enhanced_Handbook
                 return false;
             }
 
-            GuiComposer overviewGui = OverviewGuiField?.GetValue(dialog) as GuiComposer;
-            GuiElementScrollbar scrollbar = overviewGui?.GetScrollbar("scrollbar");
-            float scrollPosition = scrollbar?.CurrentYPosition ?? 0f;
-
-            string previousCategory = DetermineGroupReturnCategory(groupPage, dialog.currentCatgoryCode);
-
-            PushGroupNavigation(dialog, groupPage.HiddenCategoryCode, previousCategory, scrollPosition);
-            persistentGroupReturnByCode["grpback_" + groupPage.HiddenCategoryCode] = (previousCategory, scrollPosition);
+            NavigationEntry snapshot = CaptureCurrentOverviewSnapshot(dialog, enteredGroupHiddenCode: groupPage.HiddenCategoryCode);
+            PushNavigationEntry(dialog, snapshot);
 
             dialog.currentCatgoryCode = groupPage.HiddenCategoryCode;
-            dialog.FilterItems();
-
-            RestoreOverviewScroll(dialog, 0f);
-
+            if (HasLiveGui(dialog))
+            {
+                dialog.FilterItems();
+                RestoreOverviewScroll(dialog, 0f);
+            }
             UpdateBackButtonState(dialog);
 
             return true;
         }
 
-        private static string DetermineGroupReturnCategory(GroupHandbookPage groupPage, string fallbackCategoryCode)
+        internal static void RecordBeforeListItemOpen(GuiDialogHandbook dialog, int index)
         {
-            string displayCategory = ResolveGroupDisplayCategoryCode(groupPage);
-
-            if (!string.IsNullOrEmpty(displayCategory))
+            if (dialog == null)
             {
-                return displayCategory;
+                return;
             }
 
-            return fallbackCategoryCode;
+            if (ShownPagesField?.GetValue(dialog) is not List<IFlatListItem> shownPages
+                || index < 0
+                || index >= shownPages.Count)
+            {
+                return;
+            }
+
+            if (shownPages[index] is not GuiHandbookPage || shownPages[index] is GroupHandbookPage)
+            {
+                return;
+            }
+
+            PushNavigationEntry(dialog, CaptureCurrentOverviewSnapshot(dialog));
+        }
+
+        internal static void RecordBeforeOpenDetailPage(GuiDialogHandbook dialog, string pageCode)
+        {
+            if (dialog == null || string.IsNullOrEmpty(pageCode))
+            {
+                return;
+            }
+
+            if (PageNumberByPageCodeField?.GetValue(dialog) is not Dictionary<string, int> pageIndexByCode
+                || !pageIndexByCode.TryGetValue(pageCode, out int pageIndex))
+            {
+                return;
+            }
+
+            if (AllHandbookPagesField?.GetValue(dialog) is not List<GuiHandbookPage> allPages
+                || pageIndex < 0
+                || pageIndex >= allPages.Count)
+            {
+                return;
+            }
+
+            GuiHandbookPage targetPage = allPages[pageIndex];
+            if (TryGetCurrentDetailEntry(dialog, out BrowseHistoryElement currentDetail))
+            {
+                if (ReferenceEquals(currentDetail.Page, targetPage))
+                {
+                    return;
+                }
+
+                PushNavigationEntry(dialog, NavigationEntry.ForDetail(currentDetail.Page, currentDetail.PosY));
+                return;
+            }
+
+            PushNavigationEntry(dialog, CaptureCurrentOverviewSnapshot(dialog));
+        }
+
+        internal static void RecordBeforeSearch(GuiDialogHandbook dialog, string text)
+        {
+            if (dialog == null)
+            {
+                return;
+            }
+
+            if (TryGetCurrentDetailEntry(dialog, out BrowseHistoryElement currentDetail))
+            {
+                PushNavigationEntry(dialog, NavigationEntry.ForDetail(currentDetail.Page, currentDetail.PosY));
+                return;
+            }
+
+            string currentSearch = GetCurrentSearchText(dialog);
+            if (dialog.currentCatgoryCode == null
+                && string.Equals(currentSearch, text ?? string.Empty, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            PushNavigationEntry(dialog, CaptureCurrentOverviewSnapshot(dialog));
+        }
+
+        internal static void FinalizeSearchNavigation(GuiDialogHandbook dialog)
+        {
+            if (dialog == null)
+            {
+                return;
+            }
+
+            // Keep vanilla's browseHistory clear of search-only entries when our unified stack
+            // owns Back navigation, so ReloadPage() never sees a Page == null entry.
+            if (HasNavigationHistory(dialog))
+            {
+                ClearBrowseHistory(dialog);
+                EnsureActiveTabMatchesCategory(dialog, null);
+                UpdateBackButtonState(dialog);
+            }
+        }
+
+        internal static void HandleOverviewButton(GuiDialogHandbook dialog)
+        {
+            if (dialog == null)
+            {
+                return;
+            }
+
+            navigationHistory.Remove(dialog);
+            ClearBrowseHistory(dialog);
+
+            if (IsGroupHiddenCategory(dialog.currentCatgoryCode))
+            {
+                TryGetGroupReturnCategory(dialog, dialog.currentCatgoryCode, out string returnCategory);
+                dialog.currentCatgoryCode = returnCategory;
+                EnsureActiveTabMatchesCategory(dialog, returnCategory);
+                if (HasLiveGui(dialog))
+                {
+                    dialog.FilterItems();
+                    RestoreOverviewScroll(dialog, 0f);
+                }
+            }
+
+            if (OverviewGuiField?.GetValue(dialog) is GuiComposer overviewGui)
+            {
+                dialog.SingleComposer = overviewGui;
+            }
+
+            UpdateBackButtonState(dialog);
+        }
+
+        internal static bool TryHandleGroupBackNavigation(GuiDialogHandbook dialog)
+        {
+            return TryHandleBackNavigation(dialog);
+        }
+
+        internal static bool TryHandleBackNavigation(GuiDialogHandbook dialog)
+        {
+            if (dialog == null)
+            {
+                return false;
+            }
+
+            if (navigationHistory.TryGetValue(dialog, out Stack<NavigationEntry> stack)
+                && stack != null
+                && stack.Count > 0)
+            {
+                NavigationEntry target = stack.Pop();
+                if (stack.Count == 0)
+                {
+                    navigationHistory.Remove(dialog);
+                }
+
+                RestoreNavigationEntry(dialog, target);
+                return true;
+            }
+
+            // Safety net: if the dialog is currently viewing a hidden group with no recorded
+            // history (e.g. reopened into a group via fast reopen), still return to its tab.
+            if (!HasBrowseHistory(dialog) && IsGroupHiddenCategory(dialog.currentCatgoryCode))
+            {
+                TryGetGroupReturnCategory(dialog, dialog.currentCatgoryCode, out string returnCategory);
+                RestoreOverviewState(
+                    dialog,
+                    NavigationEntry.ForOverview(returnCategory, returnCategory, string.Empty, 0f));
+                return true;
+            }
+
+            return false;
+        }
+
+        private static void RestoreNavigationEntry(GuiDialogHandbook dialog, NavigationEntry target)
+        {
+            if (dialog == null || target == null)
+            {
+                return;
+            }
+
+            if (target.IsDetail && target.DetailPage != null)
+            {
+                RestoreDetailState(dialog, target);
+                return;
+            }
+
+            RestoreOverviewState(dialog, target);
+        }
+
+        private static void RestoreDetailState(GuiDialogHandbook dialog, NavigationEntry target)
+        {
+            if (BrowseHistoryField?.GetValue(dialog) is Stack<BrowseHistoryElement> history)
+            {
+                history.Clear();
+                history.Push(new BrowseHistoryElement
+                {
+                    Page = target.DetailPage,
+                    PosY = target.ScrollPosition
+                });
+            }
+
+            if (HasLiveGui(dialog))
+            {
+                InitDetailGuiMethod?.Invoke(dialog, null);
+            }
+
+            if (DetailViewGuiField?.GetValue(dialog) is GuiComposer detailGui)
+            {
+                dialog.SingleComposer = detailGui;
+            }
+        }
+
+        private static void RestoreOverviewState(GuiDialogHandbook dialog, NavigationEntry target)
+        {
+            ClearBrowseHistory(dialog);
+
+            string targetCategory = target.CategoryCode;
+            if (IsGroupHiddenCategory(targetCategory) && !groupByHiddenCategoryCode.ContainsKey(targetCategory))
+            {
+                targetCategory = target.ActiveTabCategoryCode;
+            }
+
+            dialog.currentCatgoryCode = targetCategory;
+
+            RestoreDialogSearchText(dialog, target.SearchText);
+
+            string tabToSelect = target.ActiveTabCategoryCode;
+            if (IsGroupHiddenCategory(tabToSelect)
+                && TryGetGroupReturnCategory(dialog, tabToSelect, out string resolvedTab))
+            {
+                tabToSelect = resolvedTab;
+            }
+
+            EnsureActiveTabMatchesCategory(dialog, tabToSelect);
+
+            if (HasLiveGui(dialog))
+            {
+                dialog.FilterItems();
+                RestoreOverviewScroll(dialog, target.ScrollPosition);
+            }
+
+            if (OverviewGuiField?.GetValue(dialog) is GuiComposer overviewGui)
+            {
+                dialog.SingleComposer = overviewGui;
+            }
+
+            UpdateBackButtonState(dialog);
+        }
+
+        private static NavigationEntry CaptureCurrentOverviewSnapshot(
+            GuiDialogHandbook dialog,
+            string enteredGroupHiddenCode = null)
+        {
+            string currentCategory = dialog.currentCatgoryCode;
+            string activeTab = ResolveCurrentActiveTabCategoryCode(dialog);
+            string searchText = GetCurrentSearchText(dialog);
+            float scrollPosition = GetOverviewScrollPosition(dialog);
+
+            return NavigationEntry.ForOverview(
+                categoryCode: currentCategory,
+                activeTabCategoryCode: activeTab,
+                searchText: searchText,
+                scrollPosition: scrollPosition,
+                enteredGroupHiddenCode: enteredGroupHiddenCode);
+        }
+
+        private static string ResolveCurrentActiveTabCategoryCode(GuiDialogHandbook dialog)
+        {
+            if (dialog == null)
+            {
+                return null;
+            }
+
+            GuiComposer overviewGui = OverviewGuiField?.GetValue(dialog) as GuiComposer;
+            if (overviewGui?.GetVerticalTab("verticalTabs") is GuiElementVerticalTabs tabsElement
+                && VerticalTabsField?.GetValue(tabsElement) is GuiTab[] tabs
+                && tabsElement.ActiveElement >= 0
+                && tabsElement.ActiveElement < tabs.Length
+                && tabs[tabsElement.ActiveElement] is HandbookTab activeTab)
+            {
+                return activeTab.CategoryCode;
+            }
+
+            if (IsGroupHiddenCategory(dialog.currentCatgoryCode)
+                && TryGetGroupReturnCategory(dialog, dialog.currentCatgoryCode, out string returnCategory))
+            {
+                return returnCategory;
+            }
+
+            return dialog.currentCatgoryCode;
+        }
+
+        private static string GetCurrentSearchText(GuiDialogHandbook dialog)
+        {
+            if (dialog == null)
+            {
+                return string.Empty;
+            }
+
+            return CurrentSearchTextField?.GetValue(dialog) as string ?? string.Empty;
+        }
+
+        private static float GetOverviewScrollPosition(GuiDialogHandbook dialog)
+        {
+            GuiComposer overviewGui = OverviewGuiField?.GetValue(dialog) as GuiComposer;
+            GuiElementScrollbar scrollbar = overviewGui?.GetScrollbar("scrollbar");
+            return scrollbar?.CurrentYPosition ?? 0f;
         }
 
         private static string ResolveGroupDisplayCategoryCode(GroupHandbookPage groupPage)
@@ -413,266 +672,6 @@ namespace Enhanced_Handbook
             return key;
         }
 
-        internal static bool ShouldLetVanillaHandleBack(GuiDialogHandbook dialog)
-        {
-            if (dialog == null || BrowseHistoryField == null)
-            {
-                return false;
-            }
-
-            try
-            {
-                if (BrowseHistoryField.GetValue(dialog) is Stack<BrowseHistoryElement> history && history.Count > 0)
-                {
-                    BrowseHistoryElement top = history.Peek();
-                    if (top?.Page == null)
-                    {
-                        return false;
-                    }
-
-                    if (!(top.Page is GroupHandbookPage))
-                    {
-                        if (history.Count == 1 && TryGetActiveGroupNavigationState(dialog, out _))
-                        {
-                            return false;
-                        }
-
-                        return true;
-                    }
-                    else
-                    {
-                        GroupHandbookPage groupPage = (GroupHandbookPage)top.Page;
-                        string hiddenCategoryCode = groupPage.HiddenCategoryCode;
-
-                        if (!groupNavigationHistory.TryGetValue(dialog, out Stack<GroupNavigationState> stack)
-                            || stack == null
-                            || stack.Count == 0
-                            || string.IsNullOrEmpty(hiddenCategoryCode)
-                            || !stack.Any(state => state != null && string.Equals(state.HiddenCategoryCode, hiddenCategoryCode, StringComparison.Ordinal)))
-                        {
-                            return true;
-                        }
-
-                        return false;
-                    }
-                }
-            }
-            catch
-            {
-                // Ignore reflection failures.
-            }
-
-            return false;
-        }
-
-        internal static bool TryHandleGroupBackNavigation(GuiDialogHandbook dialog)
-        {
-            if (dialog == null)
-            {
-                return false;
-            }
-
-            if (!groupNavigationHistory.TryGetValue(dialog, out Stack<GroupNavigationState> stack) || stack.Count == 0)
-            {
-                return false;
-            }
-
-            Stack<GroupNavigationState> retained = new();
-            GroupNavigationState target = null;
-
-            if (!TryGetActiveGroupHiddenCategoryCode(dialog, stack, out string hiddenCategoryCode))
-            {
-                return false;
-            }
-
-            while (stack.Count > 0)
-            {
-                GroupNavigationState state = stack.Pop();
-                if (target == null && string.Equals(hiddenCategoryCode, state.HiddenCategoryCode, StringComparison.Ordinal))
-                {
-                    target = state;
-                    break;
-                }
-
-                retained.Push(state);
-            }
-
-            while (retained.Count > 0)
-            {
-                stack.Push(retained.Pop());
-            }
-
-            if (stack.Count == 0)
-            {
-                groupNavigationHistory.Remove(dialog);
-            }
-
-            if (target == null)
-            {
-                return false;
-            }
-
-            ClearBrowseHistory(dialog);
-
-            string persistentKey = "grpback_" + hiddenCategoryCode;
-            string previousCategory;
-            float scrollToRestore;
-            if (persistentGroupReturnByCode.TryGetValue(persistentKey, out (string ReturnCategory, float ScrollPosition) persistentReturn))
-            {
-                previousCategory = persistentReturn.ReturnCategory;
-                scrollToRestore = persistentReturn.ScrollPosition;
-            }
-            else
-            {
-                previousCategory = target.PreviousCategoryCode;
-                scrollToRestore = target.ScrollPosition;
-            }
-
-            if (IsGroupHiddenCategory(previousCategory))
-            {
-                // Going back from a group inside a group (e.g. Grouped Recipes > Tools >
-                // Grindstones). Rebuild the overview first: that resets currentCatgoryCode to a
-                // real tab, which used to throw away the parent group so its contents showed
-                // under the wrong tab and the next Back did nothing. Then re-enter the parent.
-                dialog.ReloadPage();
-                dialog.currentCatgoryCode = previousCategory;
-                dialog.FilterItems();
-                RestoreOverviewScroll(dialog, scrollToRestore);
-
-                if (TryGetGroupReturnCategory(dialog, previousCategory, out string parentTab) && !string.IsNullOrEmpty(parentTab))
-                {
-                    EnsureActiveTabMatchesCategory(dialog, parentTab);
-                }
-
-                UpdateBackButtonState(dialog);
-                return true;
-            }
-
-            if (!string.IsNullOrEmpty(previousCategory))
-            {
-                dialog.selectTab(previousCategory);
-            }
-            else
-            {
-                dialog.currentCatgoryCode = previousCategory;
-                dialog.FilterItems();
-            }
-
-            dialog.ReloadPage();
-            RestoreOverviewScroll(dialog, scrollToRestore);
-
-            if (!string.IsNullOrEmpty(previousCategory))
-            {
-                EnsureActiveTabMatchesCategory(dialog, previousCategory);
-            }
-
-            UpdateBackButtonState(dialog);
-
-            return true;
-        }
-
-        internal static bool TryHandleGroupMemberDetailBack(GuiDialogHandbook dialog)
-        {
-            if (dialog == null || BrowseHistoryField == null)
-            {
-                return false;
-            }
-
-            if (!TryGetActiveGroupNavigationState(dialog, out GroupNavigationState activeState))
-            {
-                return false;
-            }
-
-            try
-            {
-                if (BrowseHistoryField.GetValue(dialog) is Stack<BrowseHistoryElement> history && history.Count == 1)
-                {
-                    BrowseHistoryElement top = history.Peek();
-                    if (top?.Page != null && !(top.Page is GroupHandbookPage))
-                    {
-                        string hiddenCode = activeState?.HiddenCategoryCode;
-                        ClearBrowseHistory(dialog);
-                        dialog.ReloadPage();
-                        if (!string.IsNullOrEmpty(hiddenCode))
-                        {
-                            dialog.currentCatgoryCode = hiddenCode;
-                        }
-                        UpdateBackButtonState(dialog);
-                        return true;
-                    }
-                }
-            }
-            catch
-            {
-                // Ignore reflection failures.
-            }
-
-            return false;
-        }
-
-        private static bool TryGetActiveGroupHiddenCategoryCode(
-            GuiDialogHandbook dialog,
-            Stack<GroupNavigationState> stack,
-            out string hiddenCategoryCode)
-        {
-            hiddenCategoryCode = null;
-
-            if (dialog == null || stack == null || stack.Count == 0)
-            {
-                return false;
-            }
-
-            string currentCode = dialog.currentCatgoryCode;
-            if (!string.IsNullOrEmpty(currentCode)
-                && stack.Any(state => state != null
-                    && string.Equals(state.HiddenCategoryCode, currentCode, StringComparison.Ordinal)))
-            {
-                hiddenCategoryCode = currentCode;
-                return true;
-            }
-
-            if (TryGetGroupHiddenCategoryFromBrowseHistory(dialog, out string historyHiddenCode)
-                && stack.Any(state => state != null
-                    && string.Equals(state.HiddenCategoryCode, historyHiddenCode, StringComparison.Ordinal)))
-            {
-                hiddenCategoryCode = historyHiddenCode;
-                return true;
-            }
-
-            return false;
-        }
-
-        private static bool TryGetGroupHiddenCategoryFromBrowseHistory(
-            GuiDialogHandbook dialog,
-            out string hiddenCategoryCode)
-        {
-            hiddenCategoryCode = null;
-
-            if (dialog == null || BrowseHistoryField == null)
-            {
-                return false;
-            }
-
-            try
-            {
-                if (BrowseHistoryField.GetValue(dialog) is Stack<BrowseHistoryElement> history && history.Count > 0)
-                {
-                    BrowseHistoryElement top = history.Peek();
-                    if (top?.Page is GroupHandbookPage groupPage)
-                    {
-                        hiddenCategoryCode = groupPage.HiddenCategoryCode;
-                        return !string.IsNullOrEmpty(hiddenCategoryCode);
-                    }
-                }
-            }
-            catch
-            {
-                // Ignore reflection failures and fall back to the default behaviour.
-            }
-
-            return false;
-        }
-
         private static void ClearBrowseHistory(GuiDialogHandbook dialog)
         {
             if (dialog == null || BrowseHistoryField == null)
@@ -700,13 +699,14 @@ namespace Enhanced_Handbook
                 return;
             }
 
-            CurrentSearchTextField?.SetValue(dialog, searchText);
+            string normalized = searchText ?? string.Empty;
+            CurrentSearchTextField?.SetValue(dialog, normalized);
 
             try
             {
                 if (OverviewGuiField?.GetValue(dialog) is GuiComposer overview)
                 {
-                    overview.GetTextInput("searchField")?.SetValue(searchText ?? string.Empty);
+                    overview.GetTextInput("searchField")?.SetValue(normalized, setCaretPosToEnd: false);
                 }
             }
             catch
@@ -761,7 +761,7 @@ namespace Enhanced_Handbook
 
         private static void EnsureActiveTabMatchesCategory(GuiDialogHandbook dialog, string categoryCode)
         {
-            if (dialog == null || string.IsNullOrEmpty(categoryCode))
+            if (dialog == null)
             {
                 return;
             }

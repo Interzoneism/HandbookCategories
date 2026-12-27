@@ -111,6 +111,19 @@ namespace Enhanced_Handbook
             SafePatch(AccessTools.Method(baseType, "onLeftClickListElement"),
                 prefix: new HarmonyMethod(typeof(HandbookCategoryPatches), nameof(HandbookCategoryPatches.OnLeftClickListElementPrefix)));
 
+            SafePatch(AccessTools.Method(baseType, nameof(GuiDialogHandbook.OpenDetailPageFor), new[] { typeof(string) }),
+                prefix: new HarmonyMethod(typeof(HandbookCategoryPatches), nameof(HandbookCategoryPatches.OpenDetailPageForPrefix)));
+
+            SafePatch(AccessTools.Method(baseType, nameof(GuiDialogHandbook.Search), new[] { typeof(string) }),
+                prefix: new HarmonyMethod(typeof(HandbookCategoryPatches), nameof(HandbookCategoryPatches.SearchPrefix)),
+                postfix: new HarmonyMethod(typeof(HandbookCategoryPatches), nameof(HandbookCategoryPatches.SearchPostfix)));
+
+            SafePatch(AccessTools.Method(baseType, "OnTabClicked", new[] { typeof(int), typeof(GuiTab) }),
+                prefix: new HarmonyMethod(typeof(HandbookCategoryPatches), nameof(HandbookCategoryPatches.OnTabClickedPrefix)));
+
+            SafePatch(AccessTools.Method(baseType, "OnButtonOverview"),
+                prefix: new HarmonyMethod(typeof(HandbookCategoryPatches), nameof(HandbookCategoryPatches.OnButtonOverviewPrefix)));
+
             SafePatch(AccessTools.Method(baseType, "OnButtonBack"),
                 prefix: new HarmonyMethod(typeof(HandbookCategoryPatches), nameof(HandbookCategoryPatches.OnButtonBackPrefix)));
 
@@ -1237,32 +1250,48 @@ namespace Enhanced_Handbook
                 }
 
                 bool allowNavigation = !HandbookPageDragManager.TryConsumeClickSuppression();
+                if (allowNavigation)
+                {
+                    HandbookCategoryManager.RecordBeforeListItemOpen(__instance, index);
+                }
 
                 return allowNavigation;
             }
 
+            HandbookCategoryManager.RecordBeforeListItemOpen(__instance, index);
             return true;
+        }
+
+        public static void OpenDetailPageForPrefix(GuiDialogHandbook __instance, string pageCode)
+        {
+            HandbookCategoryManager.RecordBeforeOpenDetailPage(__instance, pageCode);
+        }
+
+        public static void SearchPrefix(GuiDialogHandbook __instance, string text)
+        {
+            HandbookCategoryManager.RecordBeforeSearch(__instance, text);
+        }
+
+        public static void SearchPostfix(GuiDialogHandbook __instance)
+        {
+            HandbookCategoryManager.FinalizeSearchNavigation(__instance);
+        }
+
+        public static void OnTabClickedPrefix(GuiDialogHandbook __instance)
+        {
+            HandbookCategoryManager.ClearNavigationHistory(__instance);
+        }
+
+        public static bool OnButtonOverviewPrefix(GuiDialogHandbook __instance, ref bool __result)
+        {
+            HandbookCategoryManager.HandleOverviewButton(__instance);
+            __result = true;
+            return false;
         }
 
         public static bool OnButtonBackPrefix(GuiDialogHandbook __instance, ref bool __result)
         {
-            if (!HandbookCategoryManager.ListInteractionsEnabled)
-            {
-                return true;
-            }
-
-            if (HandbookCategoryManager.TryHandleGroupMemberDetailBack(__instance))
-            {
-                __result = true;
-                return false;
-            }
-
-            if (HandbookCategoryManager.ShouldLetVanillaHandleBack(__instance))
-            {
-                return true;
-            }
-
-            if (HandbookCategoryManager.TryHandleGroupBackNavigation(__instance))
+            if (HandbookCategoryManager.TryHandleBackNavigation(__instance))
             {
                 __result = true;
                 return false;
@@ -1279,8 +1308,11 @@ namespace Enhanced_Handbook
             }
 
             LocalBuilder baseEnabledLocal = generator?.DeclareLocal(typeof(bool));
-            MethodInfo setEnabled = AccessTools.PropertySetter(typeof(GuiElementTextButton), nameof(GuiElementTextButton.Enabled));
+            // Enabled is declared on GuiElementControl (not overridden on GuiElementTextButton),
+            // so the IL callvirt operand in GuiDialogHandbook.OnRenderGUI is GuiElementControl::set_Enabled.
+            MethodInfo setEnabled = AccessTools.PropertySetter(typeof(GuiElementControl), nameof(GuiElementControl.Enabled));
             MethodInfo shouldEnable = AccessTools.Method(typeof(HandbookCategoryManager), nameof(HandbookCategoryManager.ShouldEnableBackButton));
+            bool patched = false;
 
             foreach (CodeInstruction instruction in instructions)
             {
@@ -1288,6 +1320,7 @@ namespace Enhanced_Handbook
                 {
                     if (baseEnabledLocal != null && shouldEnable != null)
                     {
+                        patched = true;
                         yield return new CodeInstruction(OpCodes.Stloc, baseEnabledLocal);
                         yield return new CodeInstruction(OpCodes.Ldarg_0);
                         yield return new CodeInstruction(OpCodes.Ldloc, baseEnabledLocal);
@@ -1299,6 +1332,12 @@ namespace Enhanced_Handbook
                 }
 
                 yield return instruction;
+            }
+
+            if (!patched)
+            {
+                HandbookCategoryManager.ClientApi?.Logger?.Warning(
+                    "[Enhanced Handbook] OnRenderGuiTranspiler could not locate GuiElementControl.set_Enabled in GuiDialogHandbook.OnRenderGUI; the Back button may appear disabled while navigating groups.");
             }
         }
 
@@ -1402,6 +1441,7 @@ namespace Enhanced_Handbook
 
         public static void OnGuiClosedPostfix(GuiDialogHandbook __instance)
         {
+            HandbookCategoryManager.ClearNavigationHistory(__instance);
             UpdateSharedHandbookDialogPosition(__instance);
         }
 
