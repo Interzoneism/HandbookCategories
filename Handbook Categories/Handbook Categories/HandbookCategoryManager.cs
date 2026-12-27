@@ -791,6 +791,7 @@ namespace Enhanced_Handbook
         internal static void Initialize(ICoreClientAPI api)
         {
             capi = api;
+            HandbookCraftable.Initialize(api);
             categoriesInitialized = false;
             categoriesDirty = true;
             ResetWoodVariantCache();
@@ -902,6 +903,7 @@ namespace Enhanced_Handbook
             enableSlideshowScroll = !config.DisableSlideshowScroll;
             enableLookup = !config.DisableRecipeLookup;
             enableCreatedByRecipeIndex = !config.DisableCreatedByRecipeIndex;
+            HandbookCraftable.ApplyConfig(config);
             enableGroupCreationHotkeys = groupsEnabled && config.EnableGroupCreationHotkeys;
             createVariantCategories = groupsEnabled && config.CreateVariantCategories;
             createEverythingGrouped = groupsEnabled && config.CreateEverythingGrouped;

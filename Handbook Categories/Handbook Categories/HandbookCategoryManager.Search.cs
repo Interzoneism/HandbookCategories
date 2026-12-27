@@ -157,6 +157,7 @@ namespace Enhanced_Handbook
             }
 
             bool restrictToRecipes = ShouldRestrictToGridRecipes(categoryCode);
+            bool restrictToCraftable = HandbookCraftable.Active;
 
             List<WeightedHandbookPage> weightedPages = new();
             foreach (GuiHandbookPage page in pagesToFilter)
@@ -167,6 +168,11 @@ namespace Enhanced_Handbook
                 }
 
                 if (restrictToRecipes && !IsGridRecipePage(page))
+                {
+                    continue;
+                }
+
+                if (restrictToCraftable && !HandbookCraftable.IsPageCraftable(page))
                 {
                     continue;
                 }
@@ -190,7 +196,7 @@ namespace Enhanced_Handbook
 
             if (!lookupActive)
             {
-                AppendGroupPages(categoryCode, searchQuery, weightedPages, restrictToRecipes);
+                AppendGroupPages(categoryCode, searchQuery, weightedPages, restrictToRecipes, restrictToCraftable);
             }
 
             foreach (WeightedHandbookPage weighted in weightedPages
@@ -237,7 +243,7 @@ namespace Enhanced_Handbook
             return false;
         }
 
-        private static void AppendGroupPages(string categoryCode, SearchQuery searchQuery, List<WeightedHandbookPage> weightedPages, bool restrictToRecipes)
+        private static void AppendGroupPages(string categoryCode, SearchQuery searchQuery, List<WeightedHandbookPage> weightedPages, bool restrictToRecipes, bool restrictToCraftable)
         {
             if (weightedPages == null)
             {
@@ -261,6 +267,11 @@ namespace Enhanced_Handbook
                 }
 
                 if (restrictToRecipes && !IsGridRecipePage(group))
+                {
+                    continue;
+                }
+
+                if (restrictToCraftable && !HandbookCraftable.IsPageCraftable(group))
                 {
                     continue;
                 }
