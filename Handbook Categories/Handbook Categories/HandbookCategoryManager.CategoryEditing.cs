@@ -105,7 +105,7 @@ namespace Enhanced_Handbook
                 return;
             }
 
-            GuiElementTextButton createButton = overviewGui.GetButton(CreateCategoryButtonKey);
+            GuiElementTextButton createButton = overviewGui.FindElement<GuiElementTextButton>(CreateCategoryButtonKey);
             if (createButton == null)
             {
                 return;
@@ -313,7 +313,7 @@ namespace Enhanced_Handbook
                 return;
             }
 
-            GuiElementTextButton button = composer.GetButton(CreateCategoryButtonKey);
+            GuiElementTextButton button = composer.FindElement<GuiElementTextButton>(CreateCategoryButtonKey);
             if (button == null)
             {
                 trackedCreateButtonComposer = null;
@@ -727,10 +727,10 @@ namespace Enhanced_Handbook
             }
 
             double previousX = bounds.fixedX;
-            double createPadding = Math.Max(0.0, bounds.fixedPaddingX);
-            double closePadding = Math.Max(0.0, closeBounds.fixedPaddingX);
-            double spacing = CreateButtonCloseSpacing + createPadding + closePadding;
-            bounds.FixedLeftOf(closeBounds, spacing);
+            // Both buttons are right-aligned, so fixedX moves the right edge: step over the whole Close
+            // button. (FixedLeftOf would step by this button's own width instead.)
+            double closeOuterWidth = closeBounds.fixedWidth + 2 * Math.Max(0.0, closeBounds.fixedPaddingX);
+            bounds.fixedX = closeBounds.fixedX - closeOuterWidth - CreateButtonCloseSpacing;
             if (ValuesDiffer(previousX, bounds.fixedX))
             {
                 changed = true;
@@ -779,9 +779,11 @@ namespace Enhanced_Handbook
                 return null;
             }
 
-            string closeText = Lang.Get("Close Handbook")?.Trim();
+            string closeText = Lang.Get(CloseButtonLangKey)?.Trim();
+            // Still there when another mod builds the overview itself.
+            string vanillaCloseText = Lang.Get(VanillaCloseButtonLangKey)?.Trim();
             GuiElementTextButton candidate = composer.LastAddedElement as GuiElementTextButton;
-            if (IsCloseButtonCandidate(candidate, closeText))
+            if (IsCloseButtonCandidate(candidate, closeText) || IsCloseButtonCandidate(candidate, vanillaCloseText))
             {
                 return candidate;
             }
@@ -800,7 +802,7 @@ namespace Enhanced_Handbook
                             continue;
                         }
 
-                        if (IsCloseButtonCandidate(button, closeText))
+                        if (IsCloseButtonCandidate(button, closeText) || IsCloseButtonCandidate(button, vanillaCloseText))
                         {
                             return button;
                         }

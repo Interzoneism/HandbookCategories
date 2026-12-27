@@ -44,6 +44,8 @@ namespace Enhanced_Handbook
         internal const int MaxCategoryNameLength = 20;
         private const double CreateButtonMinimumWidth = 60.0;
         private const double CreateButtonCloseSpacing = 10.0;
+        internal const string VanillaCloseButtonLangKey = "Close Handbook";
+        internal const string CloseButtonLangKey = "general-close";
         private const long RowHighlightDurationMs = 2000L;
 
         private static readonly int CollapseHighlightColor = ColorUtil.ToRgba(160, 255, 230, 0);
