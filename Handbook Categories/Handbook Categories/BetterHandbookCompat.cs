@@ -29,6 +29,7 @@ namespace Enhanced_Handbook
     /// - LoadMoreIfNeeded / AppendMoreResults: BetterHandbook's lazy "load more on scroll"
     ///   would otherwise append its stale cached rows into an Enhanced Handbook list.
     ///
+    /// Its bookmark button is mirrored into Enhanced Handbook's Bookmarks tab (BetterHandbookBookmarkSync).
     /// Everything else BetterHandbook does (Uses/Auto Fill/Bookmark/Lock buttons, recipe
     /// overlays, slideshow scrolling, Mods and Bookmarks tabs) coexists without changes.
     /// If BetterHandbook's internals change and the hooks cannot be found, we log a
@@ -82,6 +83,9 @@ namespace Enhanced_Handbook
                 return;
             }
 
+            // Independent of the filter hooks below, so bookmarks still sync if those can't be found.
+            BetterHandbookBookmarkSync.Apply(api, harmony, typeName => FindBetterHandbookType(api, typeName));
+
             try
             {
                 Type filterCacheType = FindBetterHandbookType(api, FilterCacheTypeName);
@@ -127,6 +131,7 @@ namespace Enhanced_Handbook
         internal static void Reset()
         {
             IsActive = false;
+            BetterHandbookBookmarkSync.Reset();
         }
 
         /// <summary>

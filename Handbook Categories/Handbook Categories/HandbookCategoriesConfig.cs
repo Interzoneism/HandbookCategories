@@ -49,6 +49,13 @@ namespace Enhanced_Handbook
         [JsonProperty("seenFeatures")]
         public List<string> SeenFeatures { get; set; } = new();
 
+        /// <summary>
+        /// BetterHandbook bookmarks already mirrored into the Bookmarks tab. Lets the startup sync tell
+        /// bookmarks added in BetterHandbook (add here) apart from ones removed there (remove here).
+        /// </summary>
+        [JsonProperty("syncedBetterHandbookBookmarks")]
+        public List<string> SyncedBetterHandbookBookmarks { get; set; } = new();
+
         [JsonProperty("onlyGridPages")]
         public bool OnlyGridPages { get; set; } = false;
 
@@ -135,6 +142,7 @@ namespace Enhanced_Handbook
         {
             Categories ??= new List<HandbookCategoryConfigEntry>();
             SeenFeatures ??= new List<string>();
+            SyncedBetterHandbookBookmarks ??= new List<string>();
             MigrateToUnintrusiveLayout();
 
             bool isLegacyPre180Config = !enableGroupCreationHotkeysSpecified
