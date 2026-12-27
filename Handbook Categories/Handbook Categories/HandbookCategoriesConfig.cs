@@ -59,7 +59,7 @@ namespace Enhanced_Handbook
         [JsonProperty("onlyGridPages")]
         public bool OnlyGridPages { get; set; } = false;
 
-        /// <summary>Shows the "Craftable" filter button at the bottom of the handbook.</summary>
+        /// <summary>Shows the "Craftable" filter button at the top of the handbook.</summary>
         [JsonProperty("showCraftableButton")]
         public bool ShowCraftableButton { get; set; }
 
